@@ -1,0 +1,22 @@
+{
+  "error_code": "not_found",
+  "id": "2",
+  "message": "no track with that id",
+  "ok": false,
+  "state": {
+    "playlist": {
+      "id": "00000000000000B1",
+      "name": "Example Playlist"
+    },
+    "position": 12.5,
+    "state": "paused",
+    "track": {
+      "album": "Example Album",
+      "artist": "Example Artist",
+      "duration": 201.5,
+      "id": "00000000000000A1",
+      "name": "Example Song"
+    },
+    "volume": 40
+  }
+}

@@ -1,0 +1,128 @@
+package server
+
+import (
+	"encoding/json"
+	"flag"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ubahmapk/apple-music-bridge/internal/config"
+	"github.com/ubahmapk/apple-music-bridge/internal/music"
+)
+
+// api/examples holds one real message of each kind, for client authors to test
+// against. Run with -update after changing the wire format.
+var update = flag.Bool("update", false, "rewrite api/examples")
+
+const examples = "../../api/examples"
+
+// fakeLibrary answers like Music would, with invented data.
+const fakeLibrary = `#!/bin/sh
+cat >/dev/null
+state='{"state":"paused","volume":40,"position":12.5,"track":{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album","duration":201.5},"playlist":{"id":"00000000000000B1","name":"Example Playlist"}}'
+case "$4" in
+playlists) echo '{"ok":true,"data":[{"id":"00000000000000B1","name":"Example Playlist"},{"id":"00000000000000B2","name":"Another Playlist"}]}' ;;
+search) echo '{"ok":true,"data":[{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album"}]}' ;;
+play_track) echo '{"ok":false,"error_code":"not_found","message":"no track with that id"}' ;;
+*) echo "{\"ok\":true,\"data\":$state}" ;;
+esac
+`
+
+func checkExample(t *testing.T, name string, got []byte) {
+	t.Helper()
+	var value any
+	if err := json.Unmarshal(got, &value); err != nil {
+		t.Fatalf("%s: %v: %s", name, err, got)
+	}
+	path := filepath.Join(examples, name+".json")
+	if *update {
+		pretty, _ := json.MarshalIndent(value, "", "  ")
+		if err := os.MkdirAll(examples, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(pretty, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want any
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	if !reflect.DeepEqual(value, want) {
+		t.Errorf("%s no longer matches the bridge.\ngot:  %s", path, got)
+	}
+}
+
+func TestExampleMessages(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "osascript")
+	if err := os.WriteFile(bin, []byte(fakeLibrary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.Open(filepath.Join(dir, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := music.New(bin)
+	s := New(Options{Music: player, Store: store, Listen: "127.0.0.1:8765", Version: "example"})
+
+	reply := func(name, method, path, body string, change func(*req)) {
+		q := good()
+		q.method, q.path, q.body = method, path, body
+		if change != nil {
+			change(&q)
+		}
+		r := httptest.NewRequest(q.method, q.path, strings.NewReader(q.body))
+		r.RemoteAddr, r.Host = q.remote, q.host
+		for k, v := range q.headers {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		checkExample(t, name, w.Body.Bytes())
+	}
+	// events checks what a newly connected stream is sent first.
+	events := func(prefix string) {
+		_, first := s.subscribe(netip.MustParseAddr("127.0.0.1"))
+		for _, e := range first {
+			b, _ := json.Marshal(e.data)
+			checkExample(t, prefix+"-"+e.name, b)
+		}
+	}
+
+	events("event-starting")
+
+	st, err := player.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.observe(st, nil)
+	events("event-ok")
+
+	s.observe(nil, &music.Error{Code: "not_running", Message: "Music is not running"})
+	events("event-music-closed")
+
+	reply("info", "GET", "/v1/info", "", nil)
+	reply("playlists", "GET", "/v1/playlists", "", nil)
+	reply("search", "GET", "/v1/search?q=example", "", nil)
+	checkExample(t, "command-request", []byte(`{"id":"4","name":"play_playlist","args":{"id":"00000000000000B1"}}`))
+	reply("command-ok", "POST", "/v1/command", `{"id":"1","name":"pause"}`, nil)
+	reply("command-failed", "POST", "/v1/command", `{"id":"2","name":"play_track","args":{"id":"00000000000000FF"}}`, nil)
+	reply("refused-address", "GET", "/v1/info", "", func(q *req) { q.remote = "192.0.2.50:1234" })
+	reply("refused-host", "GET", "/v1/info", "", func(q *req) { q.host = "mac.example.com:8765" })
+
+	if err := store.Update(func(c *config.Config) { c.AllowControl = false }); err != nil {
+		t.Fatal(err)
+	}
+	reply("command-control-disabled", "POST", "/v1/command", `{"id":"3","name":"play"}`, nil)
+}

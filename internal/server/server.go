@@ -111,11 +111,26 @@ func (s *Server) applyConfig() {
 	}
 }
 
+// current is the stored state with the position brought up to now. The stored
+// baseline is only replaced on a change, so its position goes stale during
+// normal playback. The caller holds s.mu.
+func (s *Server) current() *music.State {
+	if s.state == nil || s.state.State != "playing" {
+		return s.state
+	}
+	st := *s.state
+	st.Position += time.Since(s.seenAt).Seconds()
+	if st.Track != nil && st.Track.Duration > 0 {
+		st.Position = min(st.Position, st.Track.Duration)
+	}
+	return &st
+}
+
 // Snapshot returns the current picture.
 func (s *Server) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Snapshot{Listen: s.listen, Streams: len(s.streams), Health: s.health, State: s.state, LastRefused: s.refused}
+	return Snapshot{Listen: s.listen, Streams: len(s.streams), Health: s.health, State: s.current(), LastRefused: s.refused}
 }
 
 func (s *Server) noteRefused(peer netip.Addr) {
@@ -310,7 +325,7 @@ func (s *Server) subscribe(peer netip.Addr) (*stream, []event) {
 		old.close()
 	}
 	s.streams[peer] = st
-	return st, []event{{"health", s.health}, {"state", s.state}}
+	return st, []event{{"health", s.health}, {"state", s.current()}}
 }
 
 func (s *Server) unsubscribe(peer netip.Addr, st *stream) {

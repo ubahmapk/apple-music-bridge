@@ -59,7 +59,13 @@ result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
 `not_running`, `permission_denied`, `timeout`, `busy`, `canceled`,
 `control_disabled`, `bad_args`, `bad_command`, `script_error`.
 
-A newer event stream from the same address replaces the older one.
+A newer event stream from the same address replaces the older one. A new stream
+gets the position as of now; after that, position is re-sent only when it differs
+by more than a second from normal playback, so clients count time themselves.
+
+One example of each message, with invented data, is in [`api/examples`](api/examples).
+A test keeps them matching the bridge; after changing the wire format run
+`go test ./internal/server -run ExampleMessages -update`.
 
 ## Security
 

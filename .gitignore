@@ -1,0 +1,9 @@
+# build output
+/apple-music-bridge
+/dist/
+*.app/
+# local state: never commit
+token
+config.toml
+*.log
+.DS_Store

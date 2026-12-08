@@ -7,3 +7,6 @@ token
 config.toml
 *.log
 .DS_Store
+
+# Claude Code worktrees
+/.claude/

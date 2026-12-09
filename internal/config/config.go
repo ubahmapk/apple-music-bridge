@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,11 +28,36 @@ type Config struct {
 	Allow []string `toml:"allow"`
 	// AllowControl false rejects every command; state is still reported.
 	AllowControl bool `toml:"allow_control"`
+	// Hosts lists extra DNS names that Companion may use to reach this Mac.
+	// This Mac's own name, localhost and its own IP addresses always work.
+	Hosts []string `toml:"hosts"`
 }
 
 // Default listens on this Mac only and allows nobody else.
 func Default() Config {
-	return Config{Listen: "127.0.0.1:8765", Allow: []string{}, AllowControl: true}
+	return Config{Listen: "127.0.0.1:8765", Allow: []string{}, AllowControl: true, Hosts: []string{}}
+}
+
+var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9_-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9_-]*[a-z0-9])?)*$`)
+
+// ParseHosts checks a list of DNS names, lower-cases them and drops repeats.
+// A name is a plain host name: no port, no wildcard, and not an IP address
+// (this Mac's own addresses are always accepted already).
+func ParseHosts(in []string) ([]string, error) {
+	out := []string{}
+	for _, raw := range in {
+		h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
+		if _, err := netip.ParseAddr(h); err == nil {
+			return nil, fmt.Errorf("%q is an IP address; only DNS names go here", raw)
+		}
+		if len(h) > 253 || !hostName.MatchString(h) {
+			return nil, fmt.Errorf("%q is not a plain host name (no port, wildcard or spaces)", raw)
+		}
+		if !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out, nil
 }
 
 // Allows reports whether a peer may talk to the bridge.
@@ -106,6 +132,9 @@ func Load(path string) (Config, error) {
 	if c.Allow, err = ParseList(strings.Join(c.Allow, ",")); err != nil {
 		return c, fmt.Errorf("allow: %w", err)
 	}
+	if c.Hosts, err = ParseHosts(c.Hosts); err != nil {
+		return c, fmt.Errorf("hosts: %w", err)
+	}
 	return c, nil
 }
 
@@ -155,6 +184,7 @@ func (s *Store) Get() Config {
 	defer s.mu.Unlock()
 	c := s.current
 	c.Allow = slices.Clone(c.Allow)
+	c.Hosts = slices.Clone(c.Hosts)
 	return c
 }
 

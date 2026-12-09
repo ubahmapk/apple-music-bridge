@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ubahmapk/apple-music-bridge/internal/music"
@@ -24,13 +25,14 @@ func peerAddr(r *http.Request) (netip.Addr, bool) {
 }
 
 // hostOK accepts only names that mean this Mac, which blocks DNS rebinding.
-func hostOK(host, listenPort string) bool {
+// extra holds the DNS names the owner has added in the settings.
+func hostOK(host, listenPort string, extra []string) bool {
 	name, port, err := net.SplitHostPort(host)
 	if err != nil || port != listenPort {
 		return false
 	}
 	name = strings.ToLower(name)
-	if name == "localhost" {
+	if name == "localhost" || slices.Contains(extra, name) {
 		return true
 	}
 	if own, err := os.Hostname(); err == nil {
@@ -81,8 +83,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			refuse(w, http.StatusForbidden, "forbidden", "browser requests are not accepted")
 		case r.Header.Get(Header) == "":
 			refuse(w, http.StatusForbidden, "forbidden", "missing "+Header+" header")
-		case !hostOK(r.Host, listenPort):
-			refuse(w, http.StatusForbidden, "forbidden", "unexpected Host header")
+		case !hostOK(r.Host, listenPort, s.store.Get().Hosts):
+			refuse(w, http.StatusForbidden, "forbidden", "unexpected Host header: "+r.Host+" (add the name to hosts in the settings)")
 		case r.Method == http.MethodPost && !isJSON(r):
 			refuse(w, http.StatusUnsupportedMediaType, "bad_args", "Content-Type must be application/json")
 		default:

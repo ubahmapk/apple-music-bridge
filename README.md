@@ -32,6 +32,12 @@ changed. The log is `~/Library/Logs/apple-music-bridge/bridge.log`.
     listen = "127.0.0.1:8765"   # change to a network address to reach it from Companion
     allow = ["192.0.2.10"]      # Companion; this Mac is always allowed
     allow_control = true        # false: report state, refuse every command
+    hosts = []                  # extra DNS names Companion may use for this Mac
+
+Companion can reach the bridge by this Mac's IP address, `localhost`, or its own
+`.local` name without any setting. To use any other DNS name, list it in `hosts`
+(plain names only: no port, wildcard or IP address). The refusal message names the
+Host header it saw, so a wrong name is easy to spot.
 
 A running bridge picks up changes at once, except `listen`, which needs a restart.
 A file it cannot read is ignored and the last good settings stay in force.

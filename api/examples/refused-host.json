@@ -1,5 +1,5 @@
 {
   "error_code": "forbidden",
-  "message": "unexpected Host header",
+  "message": "unexpected Host header: mac.example.com:8765 (add the name to hosts in the settings)",
   "ok": false
 }

@@ -242,6 +242,15 @@ func scriptArgs(c Command) ([]string, error) {
 		if len(id) != 16 || strings.Trim(id, "0123456789ABCDEF") != "" {
 			return bad("id must be a 16-character persistent ID")
 		}
+		once, present := c.Args["once"]
+		if !present {
+			return []string{c.Name, id}, nil
+		}
+		if on, isBool := once.(bool); c.Name != "play_track" || !isBool {
+			return bad("once must be true or false, and applies to play_track only")
+		} else if on {
+			return []string{c.Name, id, "once"}, nil
+		}
 		return []string{c.Name, id}, nil
 	}
 	return nil, &Error{"bad_command", "unknown command"}

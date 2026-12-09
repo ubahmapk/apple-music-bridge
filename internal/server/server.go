@@ -312,7 +312,12 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 
 // info names versions only: no host, user or paths.
 func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": s.version, "api": 1})
+	// features names optional abilities, so a client can tell an older bridge
+	// that would silently ignore a newer option.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "version": s.version, "api": 1,
+		"features": []string{"play_track_once"},
+	})
 }
 
 // subscribe replaces any older stream from the same address, so a dropped

@@ -52,7 +52,10 @@ Every request needs the header `X-Music-Bridge: 1`.
 
 Command names: `open`, `play`, `pause`, `stop`, `toggle`, `next`, `previous`,
 `volume` (`level` 0-100), `seek` (`seconds`), `play_playlist` (`id`),
-`play_track` (`id`).
+`play_track` (`id`, and optionally `once`: true to play that song and then stop,
+instead of carrying on through the library). `GET /v1/info` lists optional
+abilities in `features`. Check there first: a bridge without `play_track_once`
+ignores the option and plays on.
 
 A command answers `ok` only after the bridge has re-read Music and seen the
 result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,

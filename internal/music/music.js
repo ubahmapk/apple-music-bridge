@@ -52,7 +52,9 @@ function run(argv) {
     case "play_track": {
       const found = byID(M.libraryPlaylists[0].tracks, argv[1]);
       if (found.length !== 1) return fail("not_found", "track not found");
-      found[0].play();
+      // "once": play this song and then stop, instead of carrying on through the library.
+      if (argv[2] === "once") found[0].play({ once: true });
+      else found[0].play();
       return done(null);
     }
   }

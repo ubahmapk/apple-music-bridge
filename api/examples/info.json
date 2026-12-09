@@ -1,5 +1,8 @@
 {
   "api": 1,
+  "features": [
+    "play_track_once"
+  ],
   "ok": true,
   "version": "example"
 }

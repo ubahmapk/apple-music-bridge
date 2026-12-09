@@ -64,7 +64,9 @@ address…**, or `apple-music-bridge allow <ip>`). Until you do, nobody but this
 can send commands. In Companion, use this Mac's address and the port.
 
 Only one specific address is accepted: `0.0.0.0`, `::`, host names and broadcast
-or multicast addresses are refused. Moving the bridge drops open connections, and
+or multicast addresses are refused. The bridge answers on that address only, so
+once it is a network address, `127.0.0.1` no longer works: a Companion running on
+this same Mac must use the network address too (it is accepted as this Mac). Moving the bridge drops open connections, and
 Companion reconnects to the new address. A program on this Mac that connects to
 this Mac's own network address is treated as this Mac, not as a stranger.
 

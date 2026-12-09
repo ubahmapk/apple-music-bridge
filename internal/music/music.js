@@ -28,7 +28,7 @@ function run(argv) {
     case "open": M.launch(); return done(null);
     case "play": M.play(); return done(null);
     case "pause": M.pause(); return done(null);
-    case "stop": M.stop(); return done(null);
+    case "clear": M.stop(); return done(null); // stops playback and unloads the track
     case "toggle": M.playpause(); return done(null);
     case "next": M.nextTrack(); return done(null);
     case "previous": M.previousTrack(); return done(null);

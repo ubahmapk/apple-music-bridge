@@ -231,7 +231,7 @@ func scriptArgs(c Command) ([]string, error) {
 		return []string{c.Name, strconv.FormatFloat(v, 'f', -1, 64)}, nil
 	}
 	switch c.Name {
-	case "open", "play", "pause", "stop", "toggle", "next", "previous":
+	case "open", "play", "pause", "clear", "toggle", "next", "previous":
 		return []string{c.Name}, nil
 	case "volume":
 		return number("level", 0, 100)
@@ -270,7 +270,7 @@ func confirmed(c Command, before, now *State) bool {
 		return now.State == "playing"
 	case "pause":
 		return now.State != "playing"
-	case "stop":
+	case "clear":
 		return now.State == "stopped"
 	case "toggle":
 		return before == nil || now.State != before.State

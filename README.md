@@ -87,7 +87,7 @@ Every request needs the header `X-Music-Bridge: 1`.
 | `GET /v1/search?q=` | Up to 25 tracks and their ids |
 | `GET /v1/info` | Version |
 
-Command names: `open`, `play`, `pause`, `stop`, `toggle`, `next`, `previous`,
+Command names: `open`, `play`, `pause`, `clear` (stops and unloads the track), `toggle`, `next`, `previous`,
 `volume` (`level` 0-100), `seek` (`seconds`), `play_playlist` (`id`),
 `play_track` (`id`, and optionally `once`: true to play that song and then stop,
 instead of carrying on through the library). `GET /v1/info` lists optional

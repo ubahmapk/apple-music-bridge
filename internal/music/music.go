@@ -1,0 +1,344 @@
+// Package music drives the macOS Music app through one fixed script.
+package music
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+//go:embed music.js
+var script []byte
+
+// Track is a song. Duration is only set for the current track.
+type Track struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Artist   string  `json:"artist"`
+	Album    string  `json:"album"`
+	Duration float64 `json:"duration,omitempty"`
+}
+
+// Playlist is a user playlist.
+type Playlist struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// State is what Music is doing now.
+type State struct {
+	State    string    `json:"state"`
+	Volume   int       `json:"volume"`
+	Position float64   `json:"position"`
+	Track    *Track    `json:"track"`
+	Playlist *Playlist `json:"playlist"`
+}
+
+// Error is a failure with a stable code that Companion can show.
+type Error struct {
+	Code    string `json:"error_code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// AsError turns any error into an *Error.
+func AsError(err error) *Error {
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return &Error{"internal", err.Error()}
+}
+
+// Command is a request to change what Music is doing.
+type Command struct {
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	Args map[string]any `json:"args"`
+}
+
+// Timeouts for running a script. Waiting for a turn is timed separately.
+const (
+	statusTimeout    = 5 * time.Second
+	transportTimeout = 5 * time.Second
+	startTimeout     = 15 * time.Second
+	libraryTimeout   = 30 * time.Second
+
+	commandWait = 10 * time.Second
+	libraryWait = 30 * time.Second
+
+	confirmFor = 3 * time.Second
+)
+
+var errPreempted = errors.New("preempted by a command")
+
+func preempted() *Error { return &Error{"canceled", "a command took priority; ask again"} }
+
+// Music runs at most one script at a time.
+type Music struct {
+	bin  string
+	slot chan struct{}
+
+	mu            sync.Mutex
+	commands      int // commands waiting or running
+	cancelLibrary context.CancelCauseFunc
+}
+
+// New uses the given osascript binary.
+func New(bin string) *Music { return &Music{bin: bin, slot: make(chan struct{}, 1)} }
+
+func (m *Music) acquire(ctx context.Context, wait time.Duration) error {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case m.slot <- struct{}{}:
+		return nil
+	case <-timer.C:
+		return &Error{"busy", "another script is still running"}
+	case <-ctx.Done():
+		return &Error{"canceled", "request abandoned"}
+	}
+}
+
+func (m *Music) release() { <-m.slot }
+
+type reply struct {
+	OK   bool            `json:"ok"`
+	Data json.RawMessage `json:"data"`
+	Error
+}
+
+// run executes the script. The caller holds the slot.
+func (m *Music) run(ctx context.Context, timeout time.Duration, args ...string) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, m.bin, append([]string{"-l", "JavaScript", "-"}, args...)...)
+	var out, errOut bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(script), &out, &errOut
+	// Own process group, so a deadline kills everything the call started.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(errOut.String())
+		switch {
+		case errors.Is(context.Cause(ctx), errPreempted):
+			return nil, preempted()
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			return nil, &Error{"timeout", "Music did not respond"}
+		case ctx.Err() != nil:
+			return nil, &Error{"canceled", "request abandoned"}
+		case strings.Contains(msg, "-1743"):
+			return nil, &Error{"permission_denied", "macOS has not allowed this app to control Music"}
+		}
+		return nil, &Error{"script_error", fmt.Sprintf("%v: %s", err, msg)}
+	}
+	var r reply
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		return nil, &Error{"script_error", "unreadable script output"}
+	}
+	if !r.OK {
+		return nil, &r.Error
+	}
+	return r.Data, nil
+}
+
+func (m *Music) status(ctx context.Context) (*State, error) {
+	data, err := m.run(ctx, statusTimeout, "status")
+	if err != nil {
+		return nil, err
+	}
+	var s State
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, &Error{"script_error", "unreadable status"}
+	}
+	return &s, nil
+}
+
+// Status reads the player.
+func (m *Music) Status(ctx context.Context) (*State, error) {
+	if err := m.acquire(ctx, statusTimeout); err != nil {
+		return nil, err
+	}
+	defer m.release()
+	return m.status(ctx)
+}
+
+// Poll reads the player only if nothing else is running or waiting. A skipped
+// poll is never queued.
+func (m *Music) Poll(ctx context.Context) (s *State, ran bool, err error) {
+	m.mu.Lock()
+	waiting := m.commands > 0
+	m.mu.Unlock()
+	if waiting {
+		return nil, false, nil
+	}
+	select {
+	case m.slot <- struct{}{}:
+	default:
+		return nil, false, nil
+	}
+	defer m.release()
+	s, err = m.status(ctx)
+	return s, true, err
+}
+
+// Library runs a slow read (playlists, search). A command cancels it.
+func (m *Music) Library(ctx context.Context, args ...string) (json.RawMessage, error) {
+	if err := m.acquire(ctx, libraryWait); err != nil {
+		return nil, err
+	}
+	defer m.release()
+
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	m.mu.Lock()
+	if m.commands > 0 {
+		m.mu.Unlock()
+		return nil, preempted()
+	}
+	m.cancelLibrary = cancel
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.cancelLibrary = nil
+		m.mu.Unlock()
+	}()
+	return m.run(ctx, libraryTimeout, args...)
+}
+
+// scriptArgs checks a command and turns it into the script's arguments.
+func scriptArgs(c Command) ([]string, error) {
+	bad := func(msg string) ([]string, error) { return nil, &Error{"bad_args", msg} }
+	number := func(key string, lo, hi float64) ([]string, error) {
+		v, ok := c.Args[key].(float64)
+		if !ok || v < lo || v > hi {
+			return bad(fmt.Sprintf("%s must be a number from %g to %g", key, lo, hi))
+		}
+		return []string{c.Name, strconv.FormatFloat(v, 'f', -1, 64)}, nil
+	}
+	switch c.Name {
+	case "open", "play", "pause", "clear", "toggle", "next", "previous":
+		return []string{c.Name}, nil
+	case "volume":
+		return number("level", 0, 100)
+	case "seek":
+		return number("seconds", 0, 86400)
+	case "play_playlist", "play_track":
+		id, _ := c.Args["id"].(string)
+		if len(id) != 16 || strings.Trim(id, "0123456789ABCDEF") != "" {
+			return bad("id must be a 16-character persistent ID")
+		}
+		once, present := c.Args["once"]
+		if !present {
+			return []string{c.Name, id}, nil
+		}
+		if on, isBool := once.(bool); c.Name != "play_track" || !isBool {
+			return bad("once must be true or false, and applies to play_track only")
+		} else if on {
+			return []string{c.Name, id, "once"}, nil
+		}
+		return []string{c.Name, id}, nil
+	}
+	return nil, &Error{"bad_command", "unknown command"}
+}
+
+func trackID(s *State) string {
+	if s == nil || s.Track == nil {
+		return ""
+	}
+	return s.Track.ID
+}
+
+// confirmed reports whether the state now matches what the command asked for.
+func confirmed(c Command, before, now *State) bool {
+	switch c.Name {
+	case "play":
+		return now.State == "playing"
+	case "pause":
+		return now.State != "playing"
+	case "clear":
+		return now.State == "stopped"
+	case "toggle":
+		return before == nil || now.State != before.State
+	case "next":
+		return trackID(now) != trackID(before)
+	case "previous": // may restart the same track
+		return trackID(now) != trackID(before) || (before != nil && now.Position <= before.Position)
+	case "volume":
+		level, _ := c.Args["level"].(float64)
+		return math.Abs(float64(now.Volume)-level) <= 1
+	case "seek":
+		seconds, _ := c.Args["seconds"].(float64)
+		d := now.Position - seconds
+		return d > -1 && d < 4
+	case "play_playlist":
+		return now.State == "playing" && now.Playlist != nil && now.Playlist.ID == c.Args["id"]
+	case "play_track":
+		return now.State == "playing" && trackID(now) == c.Args["id"]
+	}
+	return true
+}
+
+// Do runs a command, then re-reads Music until the result shows or time runs
+// out. It keeps its turn for the whole sequence. On a mismatch, playback is
+// left as it is.
+func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
+	args, err := scriptArgs(c)
+	if err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	m.commands++
+	if m.cancelLibrary != nil {
+		m.cancelLibrary(errPreempted)
+	}
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.commands--
+		m.mu.Unlock()
+	}()
+
+	if err := m.acquire(ctx, commandWait); err != nil {
+		return nil, err
+	}
+	defer m.release()
+
+	before, _ := m.status(ctx)
+	timeout := transportTimeout
+	if strings.HasPrefix(c.Name, "play_") || c.Name == "open" {
+		timeout = startTimeout
+	}
+	if _, err := m.run(ctx, timeout, args...); err != nil {
+		return before, err
+	}
+	deadline := time.Now().Add(confirmFor)
+	for {
+		now, err := m.status(ctx)
+		if err == nil && confirmed(c, before, now) {
+			return now, nil
+		}
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			if err != nil {
+				return now, err
+			}
+			return now, &Error{"not_confirmed", "Music accepted the command but its state does not match"}
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}

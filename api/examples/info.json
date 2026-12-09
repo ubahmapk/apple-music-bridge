@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "features": [
+    "play_track_once",
+    "clear"
+  ],
+  "ok": true,
+  "version": "example"
+}

@@ -101,6 +101,45 @@ func editAllow(path, arg string, add bool) error {
 	return printJSON(map[string]any{"changed": changed, "allow": store.Get().Allow})
 }
 
+// listenCommand sets the one address the bridge listens on.
+func listenCommand(path *string) *cobra.Command {
+	var port int
+	var yes, thisMac bool
+	cmd := &cobra.Command{
+		Use:   "listen [<ip>]",
+		Short: "Set the address the bridge listens on (an address of this Mac)",
+		Long: "Set the one address the bridge listens on. Use an IP address of this Mac, or --this-mac-only.\n" +
+			"A running bridge moves to it at once; the output says whether it did.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ip := app.ThisMacOnly()
+			switch {
+			case thisMac && len(args) > 0:
+				return errors.New("give an address or --this-mac-only, not both")
+			case !thisMac && len(args) == 0:
+				return errors.New("give an address of this Mac, or --this-mac-only")
+			case !thisMac:
+				ip = args[0]
+			}
+			res, err := app.SetListen(cmd.Context(), *path, ip, port, yes)
+			if err != nil {
+				return err
+			}
+			if err := printJSON(res); err != nil {
+				return err
+			}
+			if res.Bound == "false" {
+				return errors.New("the bridge did not start answering on the new address; see its log")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().IntVar(&port, "port", 0, "port (default: keep the current one)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm letting other computers on the network reach the bridge")
+	cmd.Flags().BoolVar(&thisMac, "this-mac-only", false, "listen on this Mac only (127.0.0.1)")
+	return cmd
+}
+
 func rootCommand(defaultPath string) *cobra.Command {
 	var path string
 	var noTray bool
@@ -151,6 +190,7 @@ func rootCommand(defaultPath string) *cobra.Command {
 			Use: "deny <ip>", Short: "Remove a Companion address", Args: cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error { return editAllow(path, args[0], false) },
 		},
+		listenCommand(&path),
 	)
 	return root
 }

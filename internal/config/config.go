@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -22,9 +21,11 @@ import (
 
 // Config is the content of config.toml.
 type Config struct {
-	// Listen is the address the bridge serves on.
+	// Listen is the one IP address and port the bridge serves on. A running
+	// bridge moves to a changed address at once.
 	Listen string `toml:"listen"`
-	// Allow lists the Companion addresses. This Mac is always allowed.
+	// Allow lists the Companion addresses. This Mac itself (loopback and its own
+	// addresses) is always allowed.
 	Allow []string `toml:"allow"`
 	// AllowControl false rejects every command; state is still reported.
 	AllowControl bool `toml:"allow_control"`
@@ -60,10 +61,13 @@ func ParseHosts(in []string) ([]string, error) {
 	return out, nil
 }
 
-// Allows reports whether a peer may talk to the bridge.
+// Allows reports whether a peer may talk to the bridge. This Mac counts as
+// allowed under any of its own addresses: when the bridge listens on a network
+// address, a program on this Mac that connects to it arrives from that address,
+// and only this machine can complete a connection from its own address.
 func (c Config) Allows(peer netip.Addr) bool {
 	peer = peer.Unmap().WithZone("")
-	return peer.IsLoopback() || slices.Contains(c.Allow, peer.String())
+	return peer.IsLoopback() || slices.Contains(c.Allow, peer.String()) || IsLocal(peer)
 }
 
 // DefaultPath is where the settings live unless --config says otherwise.
@@ -126,9 +130,11 @@ func Load(path string) (Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return c, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+	ap, err := ParseListen(c.Listen)
+	if err != nil {
 		return c, fmt.Errorf("listen: %w", err)
 	}
+	c.Listen = ap.String()
 	if c.Allow, err = ParseList(strings.Join(c.Allow, ",")); err != nil {
 		return c, fmt.Errorf("allow: %w", err)
 	}

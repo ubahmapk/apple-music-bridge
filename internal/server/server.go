@@ -126,6 +126,20 @@ func (s *Server) current() *music.State {
 	return &st
 }
 
+// SetListen records the address the bridge now serves on. The Host check and
+// the menu follow it.
+func (s *Server) SetListen(addr string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listen = addr
+}
+
+func (s *Server) listenAddr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listen
+}
+
 // Snapshot returns the current picture.
 func (s *Server) Snapshot() Snapshot {
 	s.mu.Lock()

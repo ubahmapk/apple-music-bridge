@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ubahmapk/apple-music-bridge/internal/config"
 	"github.com/ubahmapk/apple-music-bridge/internal/music"
 )
 
@@ -44,21 +45,9 @@ func hostOK(host, listenPort string, extra []string) bool {
 	if err != nil {
 		return false
 	}
-	addr = addr.Unmap().WithZone("")
-	if addr.IsLoopback() {
-		return true
-	}
-	// Read live, so an address change does not need a restart.
-	ifaces, err := net.InterfaceAddrs()
-	if err != nil {
-		return false
-	}
-	for _, a := range ifaces {
-		if prefix, err := netip.ParsePrefix(a.String()); err == nil && prefix.Addr().Unmap() == addr {
-			return true
-		}
-	}
-	return false
+	// Loopback or one of this Mac's addresses, read live so an address change
+	// does not need a restart.
+	return config.IsLocal(addr)
 }
 
 func refuse(w http.ResponseWriter, status int, code, message string) {
@@ -75,7 +64,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			refuse(w, http.StatusForbidden, "address_not_allowed", peer.String())
 			return
 		}
-		_, listenPort, _ := net.SplitHostPort(s.listen)
+		_, listenPort, _ := net.SplitHostPort(s.listenAddr())
 		switch {
 		case r.Method == http.MethodOptions:
 			refuse(w, http.StatusMethodNotAllowed, "forbidden", "preflight requests are not accepted")

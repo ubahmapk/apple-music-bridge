@@ -18,10 +18,24 @@ const tellScript = `on run argv
 	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"OK"} default button "OK"
 end run`
 
+// chooseScript takes the prompt, then the items. Cancel is an error.
+const chooseScript = `on run argv
+	activate
+	set picked to choose from list (rest of argv) with title "Apple Music Bridge" with prompt (item 1 of argv) OK button name "Choose" cancel button name "Cancel"
+	if picked is false then error number -128
+	return item 1 of picked
+end run`
+
+// confirmScript asks before anything is exposed. Cancel is the default.
+const confirmScript = `on run argv
+	activate
+	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel"
+end run`
+
 // These run apart from the Music script queue, so an open dialog never stalls
 // polling or commands.
-func runScript(ctx context.Context, osascript, script, arg string) (string, error) {
-	cmd := exec.CommandContext(ctx, osascript, "-", arg)
+func runScript(ctx context.Context, osascript, script string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, osascript, append([]string{"-"}, args...)...)
 	cmd.Stdin = strings.NewReader(script)
 	out, err := cmd.Output()
 	return strings.TrimRight(string(out), "\n"), err

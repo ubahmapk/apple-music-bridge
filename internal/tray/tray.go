@@ -5,6 +5,8 @@ import (
 	"context"
 	"log/slog"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -48,7 +50,7 @@ func Run(ctx context.Context, b *app.Bridge, logPath string) error {
 }
 
 type menu struct {
-	status, playing, control, copyAddr, allowed, refused, change, doctor, openLog, quit *systray.MenuItem
+	status, playing, control, copyAddr, listening, network, allowed, refused, change, doctor, openLog, quit *systray.MenuItem
 
 	problem bool
 	asking  atomic.Bool
@@ -68,6 +70,8 @@ func newMenu() *menu {
 	systray.AddSeparator()
 	m.control = systray.AddMenuItemCheckbox("Allow remote control", "", false)
 	m.copyAddr = systray.AddMenuItem("Copy bridge address", "")
+	m.listening = info("")
+	m.network = systray.AddMenuItem("Network address…", "")
 	m.allowed = info("")
 	m.refused = info("")
 	m.change = systray.AddMenuItem("Change Companion address…", "")
@@ -80,7 +84,9 @@ func newMenu() *menu {
 
 func (m *menu) refresh(b *app.Bridge) {
 	snap, c := b.Server.Snapshot(), b.Store.Get()
-	v := describe(snap, b.Store.Err())
+	live, saved, listenProblem := b.Listening()
+	m.listening.SetTitle(listeningLine(live, saved))
+	v := describe(snap, b.Store.Err(), listenProblem)
 	m.status.SetTitle(v.status)
 	m.playing.SetTitle(v.playing)
 	if v.problem != m.problem {
@@ -125,6 +131,8 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			if err := cmd.Run(); err != nil {
 				slog.Error("could not copy the address", "err", err)
 			}
+		case <-m.network.ClickedCh:
+			go m.changeNetwork(ctx, b)
 		case <-m.change.ClickedCh:
 			go m.changeAddress(ctx, b)
 		case <-m.doctor.ClickedCh:
@@ -139,6 +147,70 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			return
 		}
 		m.refresh(b)
+	}
+}
+
+// changeNetwork lets the owner pick the one address the bridge listens on. A
+// network address needs a confirmation first, and nothing is saved unless the
+// bridge could really listen there.
+func (m *menu) changeNetwork(ctx context.Context, b *app.Bridge) {
+	if !m.asking.CompareAndSwap(false, true) {
+		return
+	}
+	defer m.asking.Store(false)
+
+	live, _, _ := b.Listening()
+	ap, err := config.ParseListen(live)
+	if err != nil {
+		Alert("Nothing was changed: " + err.Error())
+		return
+	}
+	port := strconv.Itoa(int(ap.Port()))
+	list := choices(config.Candidates(), port)
+	prompt := "Where should the bridge listen?"
+	if len(list) == 1 {
+		prompt += "\n\nNo network address was found on this Mac, so only \"" + thisMac + "\" is available."
+	}
+	args := []string{prompt}
+	for _, c := range list {
+		args = append(args, c.label)
+	}
+	picked, err := runScript(ctx, app.Osascript, chooseScript, args...)
+	if err != nil {
+		return // cancelled
+	}
+	i := slices.IndexFunc(list, func(c choice) bool { return c.label == picked })
+	if i < 0 {
+		return
+	}
+	pick := list[i]
+	toNetwork := i > 0
+	noCompanion := len(b.Store.Get().Allow) == 0
+	if toNetwork {
+		text := "Other computers on this network will be able to reach the bridge at " + pick.addr +
+			". Only addresses in the Companion list can send commands. The connection is not encrypted."
+		if noCompanion {
+			text += "\n\nNo Companion address is allowed yet, so nobody can connect until you add one."
+		}
+		if _, err := runScript(ctx, app.Osascript, confirmScript, text); err != nil {
+			return // cancelled
+		}
+	}
+	if err := b.ChangeListen(pick.addr); err != nil {
+		slog.Error("could not change the address", "err", err)
+		Alert("Nothing was changed: " + err.Error())
+		return
+	}
+	slog.Info("address changed from the menu", "listen", pick.addr)
+	if !toNetwork {
+		Alert("The bridge now listens on this Mac only.")
+		return
+	}
+	Alert("The bridge now listens on " + pick.addr + ". In Companion, enter " +
+		strings.TrimSuffix(pick.addr, ":"+port) + " as the Mac address, and " + port + " as the port.")
+	if noCompanion {
+		m.asking.Store(false)
+		m.changeAddress(ctx, b)
 	}
 }
 

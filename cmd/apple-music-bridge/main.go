@@ -129,7 +129,7 @@ func listenCommand(path *string) *cobra.Command {
 				return err
 			}
 			if res.Bound == "false" {
-				return errors.New("the bridge did not start answering on the new address; see its log")
+				return errors.New("the new address is saved, but the bridge is not answering on it yet; it keeps trying every 10 seconds, see its log")
 			}
 			return nil
 		},

@@ -4,7 +4,7 @@ Let [Bitfocus Companion](https://bitfocus.io/companion) control the Music app on
 Mac and see what it is playing. A small menu bar app runs on each Mac; Companion
 connects to it over the network.
 
-**Status: early.** Tested on one Mac. The Companion module is
+**Status: early.** Tested on two Macs, one running the bridge and one running Companion. The Companion module is
 [companion-module-apple-music](https://github.com/ubahmapk/companion-module-apple-music).
 Not affiliated with or endorsed by Apple.
 
@@ -92,7 +92,7 @@ Command names: `open`, `play`, `pause`, `clear` (stops and unloads the track), `
 `play_track` (`id`, and optionally `once`: true to play that song and then stop,
 instead of carrying on through the library). `GET /v1/info` lists optional
 abilities in `features`. Check there first: a bridge without `play_track_once`
-ignores the option and plays on.
+ignores the option and plays on, and a bridge without `clear` refuses that command.
 
 A command answers `ok` only after the bridge has re-read Music and seen the
 result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
@@ -159,8 +159,7 @@ For commands (these change what Music is playing):
 ## Not done yet
 
 Install and start at login, signing and notarising, universal (Intel) build, and
-testing of sleep, screen lock, Music closed, a denied permission prompt and use
-from another machine.
+testing of sleep, screen lock, Music closed and a denied permission prompt.
 
 ## License
 

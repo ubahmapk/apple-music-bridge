@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // ParseListen checks the syntax of a listen address: one IP address and a port,
@@ -49,7 +50,41 @@ var ownAddrs = func() []netip.Addr {
 // its interface addresses. Read live, so an address change needs no restart.
 func IsLocal(a netip.Addr) bool {
 	a = a.Unmap().WithZone("")
-	return a.IsLoopback() || slices.Contains(ownAddrs(), a)
+	if a.IsLoopback() {
+		return true
+	}
+	// A link-local IPv6 address is only meaningful on one link, and the zone is
+	// dropped for comparing, so another device could present a copy of ours on a
+	// different link and pass. Never treat one as this Mac.
+	if a.Is6() && a.IsLinkLocalUnicast() {
+		return false
+	}
+	return slices.Contains(own(), a)
+}
+
+// own reads ownAddrs under a lock, because UseOwnAddrs can swap it while the
+// bridge's goroutines are running.
+func own() []netip.Addr {
+	ownMu.RLock()
+	f := ownAddrs
+	ownMu.RUnlock()
+	return f()
+}
+
+var ownMu sync.RWMutex
+
+// UseOwnAddrs replaces the list of this Mac's addresses and returns a function
+// that puts the real one back. For tests in other packages.
+func UseOwnAddrs(f func() []netip.Addr) (restore func()) {
+	ownMu.Lock()
+	old := ownAddrs
+	ownAddrs = f
+	ownMu.Unlock()
+	return func() {
+		ownMu.Lock()
+		ownAddrs = old
+		ownMu.Unlock()
+	}
 }
 
 // CheckLocal is ParseListen plus a check that the address is on this Mac. Use it

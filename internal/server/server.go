@@ -330,7 +330,7 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	// that would silently ignore a newer option.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": s.version, "api": 1,
-		"features": []string{"play_track_once"},
+		"features": []string{"play_track_once", "clear"},
 	})
 }
 

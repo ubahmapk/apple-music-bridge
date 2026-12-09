@@ -237,12 +237,14 @@ func (b *Bridge) reconcile() {
 	if b.busy.Load() > 0 || b.Store.Err() != nil {
 		return
 	}
-	want := b.Store.Get().Listen
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return
 	}
+	// Read under the lock: a choice made just before this call took the lock
+	// must not be undone by a value read just before it.
+	want := b.Store.Get().Listen
 	if want == b.cur.addr {
 		b.problem, b.logged = "", ""
 		return
@@ -259,6 +261,33 @@ func (b *Bridge) reconcile() {
 	b.swapLocked(ln, want)
 }
 
+// checkLive moves the bridge to this Mac only when the address it serves on has
+// left this Mac (a new DHCP address, a cable pulled). Such a listener keeps
+// "serving" a dead address and the saved address still matches it, so nothing
+// else would notice. reconcile, called next, reports why the saved one cannot be used.
+func (b *Bridge) checkLive() {
+	if b.busy.Load() > 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	ap, err := config.ParseListen(b.cur.addr)
+	if err != nil || config.IsLocal(ap.Addr()) {
+		return
+	}
+	fallback := fmt.Sprintf("127.0.0.1:%d", ap.Port())
+	ln, err := b.listen(fallback)
+	if err != nil {
+		b.problem = fmt.Sprintf("%s is no longer an address of this Mac, and this Mac only could not be used: %v", ap.Addr(), err)
+		return
+	}
+	slog.Warn("the address being served has left this Mac", "address", b.cur.addr)
+	b.swapLocked(ln, fallback)
+}
+
 // retry tries the saved address again while it differs from the live one.
 func (b *Bridge) retry(ctx context.Context, every time.Duration) {
 	tick := time.NewTicker(every)
@@ -268,6 +297,7 @@ func (b *Bridge) retry(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			b.checkLive()
 			b.reconcile()
 		}
 	}

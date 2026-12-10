@@ -13,11 +13,10 @@ import (
 // separated by commas. More than one lets a key be replaced: a release signed
 // with the old key carries the new key in this list.
 //
-// It is empty until the project's release key has been made. With no key the
-// program refuses to install anything, so nothing can be installed by mistake.
-// A variable only so the update tests of the whole program can build with a
-// throwaway key; releases use the value in this file.
-var publicKeys = ""
+// With no key the program refuses to install anything. The release key is made
+// and kept by the owner in 1Password; only this public half is in the source.
+// A variable only so tests can build with a throwaway key.
+var publicKeys = "674f1f03f3f645cad564bfc34df4d8675ae60213cb80c07ee4aacf603655da8f"
 
 // ErrNoKeys is returned when this build has no update key.
 var ErrNoKeys = errors.New("this build has no update key, so it cannot install updates")

@@ -74,9 +74,10 @@ Run the app, then work through the menu bar icon:
 3. Run `go test ./...`, then `./scripts/bundle.sh` on a clean checkout of the tag.
 4. Zip `dist/Apple Music Bridge.app` and attach it to a GitHub release for the tag.
 
-## Not done yet
+## Decisions and later work
 
-- Signing with a Developer ID and notarising, so macOS does not warn.
-- A universal (Intel and Apple silicon) build, and a minimum macOS version in
-  the app's plist.
-- Downloading and installing updates from the app.
+- Releases are not signed with a Developer ID or notarised, so macOS warns on
+  first open. The README says how to open the app anyway.
+- Releases are for Apple silicon only; there is no Intel or universal build.
+- Later phase: downloading and installing updates from the app. Today
+  **Check for update…** only tells and links.

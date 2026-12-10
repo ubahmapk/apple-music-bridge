@@ -16,8 +16,7 @@ Not affiliated with or endorsed by Apple. Released under the MIT license.
 
 - A Mac with the Music app, signed in the way you normally use it. The bridge
   controls Music; it does not play anything itself.
-- A copy of the app built for your kind of Mac. Releases are built for Apple
-  silicon Macs. An Intel build does not exist yet.
+- An Apple silicon Mac. Releases are not built for Intel Macs.
 - Bitfocus Companion 5 on any computer that can reach the Mac over the network.
 
 ## Install
@@ -25,7 +24,7 @@ Not affiliated with or endorsed by Apple. Released under the MIT license.
 1. Download the zip from the [Releases page](https://github.com/ubahmapk/apple-music-bridge/releases)
    and open it. You get **Apple Music Bridge.app**.
 2. Move the app to the Applications folder and open it.
-3. The app is not signed by Apple, so macOS may refuse to open it the first time.
+3. The app is not signed or notarised by Apple, so macOS may refuse to open it the first time.
    In **System Settings, Privacy & Security**, scroll down to the message about
    Apple Music Bridge and choose **Open Anyway**.
 4. A music note appears in the menu bar. There is no window and no Dock icon.

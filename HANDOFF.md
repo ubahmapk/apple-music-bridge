@@ -80,8 +80,9 @@ Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
 
 The four commands in `AGENTS.md` (`gofmt -l .`, `golangci-lint run`,
 `go test -race -shuffle=on ./...`, and `govulncheck ./...` after dependency
-changes). Report which you ran. The repository has no CI, so these run on your
-machine and nowhere else. The lint rules are in `.golangci.yml`; a `//nolint`
+changes). Report which you ran. The same four run in CI
+(`.github/workflows/ci.yml`, on a macOS runner) for every pull request and push
+to `main`. The lint rules are in `.golangci.yml`; a `//nolint`
 names the linter and gives a reason.
 
 Changelog: every change a user would notice gets a line under `[Unreleased]` in
@@ -103,8 +104,11 @@ Say so in your own reports if you still have not checked these.
 
 ## Open items, none started
 
-- Cut the 0.2.0 release: tag, zip `dist/Apple Music Bridge.app`, attach it, then
-  test the install steps from the real download.
+- Cut the 0.2.0 release by following "Releasing" in `docs/DEVELOPING.md`: the tag
+  starts `.github/workflows/release.yml`, which builds the zip and makes a draft
+  release. Then test the install steps from the real download. The release
+  workflow has not run on a real tag yet; its "Run workflow" button is the way to
+  try it first.
 - Some indirect Go modules have newer versions and were not bumped
   (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
   brought to v0.51.0. Run `govulncheck` before any bump.

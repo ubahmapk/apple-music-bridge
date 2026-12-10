@@ -71,8 +71,15 @@ Run the app, then work through the menu bar icon:
 1. In `CHANGELOG.md`, rename **Unreleased** to the version and date, start a new
    empty **Unreleased**, and add the link references.
 2. Set `cmd/apple-music-bridge/VERSION` to the same version.
-3. Run `go test ./...`, then `./scripts/bundle.sh` on a clean checkout of the tag.
-4. Zip `dist/Apple Music Bridge.app` and attach it to a GitHub release for the tag.
+3. Merge that change to `main`, wait for CI to pass, then push a tag that matches
+   the version, for example `git tag -s v0.2.0 && git push origin v0.2.0`.
+4. The **Release** workflow (`.github/workflows/release.yml`) checks that the tag
+   matches `VERSION`, runs the tests, builds the app on an Apple silicon runner,
+   and makes a **draft** GitHub release with `Apple-Music-Bridge-<version>-arm64.zip`,
+   its `.sha256`, and the changelog section as the notes. It stops if the
+   changelog has no section for the version.
+5. Read the draft, then publish it. To try the build first, use **Run workflow**
+   on a branch: it keeps the zip as a build artifact and releases nothing.
 
 ## Decisions and later work
 

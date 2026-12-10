@@ -4,6 +4,7 @@ package tray
 import (
 	"context"
 	"log/slog"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/ubahmapk/apple-music-bridge/internal/app"
 	"github.com/ubahmapk/apple-music-bridge/internal/config"
+	"github.com/ubahmapk/apple-music-bridge/internal/login"
 )
 
 // Alert shows a message even when there is no menu, so a failed start is never
@@ -50,8 +52,10 @@ func Run(ctx context.Context, b *app.Bridge, logPath string) error {
 }
 
 type menu struct {
-	status, playing, control, copyAddr, listening, network, allowed, refused, change, doctor, openLog, quit *systray.MenuItem
+	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, quit *systray.MenuItem
 
+	// bundle is the app folder, or empty when not running from the app.
+	bundle  string
 	problem bool
 	asking  atomic.Bool
 }
@@ -76,6 +80,18 @@ func newMenu() *menu {
 	m.refused = info("")
 	m.change = systray.AddMenuItem("Change Companion address…", "")
 	systray.AddSeparator()
+	m.atLogin = systray.AddMenuItemCheckbox("Start at login", "", login.Enabled())
+	if exe, err := os.Executable(); err == nil {
+		m.bundle, _ = login.BundlePath(exe)
+	}
+	if m.bundle == "" {
+		m.atLogin.SetTitle("Start at login (only from the app)")
+		m.atLogin.Disable()
+	} else if changed, err := login.Refresh(m.bundle); err != nil {
+		slog.Error("could not update the start-at-login file", "err", err)
+	} else if changed {
+		slog.Info("start at login now points at this copy of the app", "app", m.bundle)
+	}
 	m.doctor = systray.AddMenuItem("Check setup", "")
 	m.openLog = systray.AddMenuItem("Open log", "")
 	m.quit = systray.AddMenuItem("Quit", "")
@@ -97,6 +113,11 @@ func (m *menu) refresh(b *app.Bridge) {
 		m.control.Check()
 	} else {
 		m.control.Uncheck()
+	}
+	if login.Enabled() {
+		m.atLogin.Check()
+	} else {
+		m.atLogin.Uncheck()
 	}
 	allowed := "none (this Mac only)"
 	if len(c.Allow) > 0 {
@@ -135,6 +156,19 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			go m.changeNetwork(ctx, b)
 		case <-m.change.ClickedCh:
 			go m.changeAddress(ctx, b)
+		case <-m.atLogin.ClickedCh:
+			var err error
+			if login.Enabled() {
+				err = login.Disable()
+			} else {
+				err = login.Enable(m.bundle)
+			}
+			if err != nil {
+				slog.Error("could not change start at login", "err", err)
+				go Alert("Start at login was not changed: " + err.Error())
+			} else {
+				slog.Info("start at login changed", "on", login.Enabled())
+			}
 		case <-m.doctor.ClickedCh:
 			go Alert(app.Report(app.Doctor(ctx, b.Path, true)))
 		case <-m.openLog.ClickedCh:

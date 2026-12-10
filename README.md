@@ -145,7 +145,12 @@ Run the app, then work through the menu bar icon (a pair of notes):
 5. **Network address…** lists **This Mac only** and this Mac's addresses. Cancel
    changes nothing. Choosing a network address asks first (Cancel is the default),
    then the line "Listening on" shows it. Choosing **This Mac only** goes back.
-6. **Quit** removes the icon and stops the server.
+6. **Start at login** ticks and unticks. Ticked, it writes
+   `~/Library/LaunchAgents/io.github.ubahmapk.apple-music-bridge.plist`, which opens
+   the app at the next login; unticked, it removes that file. It is greyed out when
+   the program is not run from the `.app`. If the app is moved, the next start
+   rewrites the file to point at the new place.
+7. **Quit** removes the icon and stops the server.
 
 For commands (these change what Music is playing):
 

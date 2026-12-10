@@ -39,6 +39,7 @@ type Playlist struct {
 type State struct {
 	State    string    `json:"state"`
 	Volume   int       `json:"volume"`
+	Muted    bool      `json:"muted"` // volume is 0
 	Position float64   `json:"position"`
 	Track    *Track    `json:"track"`
 	Playlist *Playlist `json:"playlist"`
@@ -98,6 +99,7 @@ type Music struct {
 	mu            sync.Mutex
 	commands      int // commands waiting or running
 	cancelLibrary context.CancelCauseFunc
+	unmuteTo      int // the volume before the last mute
 }
 
 // New uses the given osascript binary.
@@ -170,6 +172,7 @@ func (m *Music) status(ctx context.Context) (*State, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return nil, &Error{"script_error", "unreadable status"}
 	}
+	s.Muted = s.Volume == 0
 	return &s, nil
 }
 
@@ -236,7 +239,7 @@ func scriptArgs(c Command) ([]string, error) {
 		return []string{c.Name, strconv.FormatFloat(v, 'f', -1, 64)}, nil
 	}
 	switch c.Name {
-	case "open", "play", "pause", "clear", "toggle", "next", "previous":
+	case "open", "play", "pause", "clear", "toggle", "next", "previous", "mute", "unmute":
 		return []string{c.Name}, nil
 	case "volume":
 		return number("level", 0, 100)
@@ -286,6 +289,10 @@ func confirmed(c Command, before, now *State) bool {
 	case "volume":
 		level, _ := c.Args["level"].(float64)
 		return math.Abs(float64(now.Volume)-level) <= 1
+	case "mute":
+		return now.Volume == 0
+	case "unmute":
+		return now.Volume > 0
 	case "seek":
 		seconds, _ := c.Args["seconds"].(float64)
 		d := now.Position - seconds
@@ -309,6 +316,35 @@ func confirmWindow(c Command, before *State) time.Duration {
 		}
 	}
 	return confirmFor
+}
+
+// defaultUnmuteVolume is used when there is no earlier level to put back, for
+// example after the bridge was restarted while muted.
+const defaultUnmuteVolume = 30
+
+// muteArgs turns mute and unmute into volume changes. Music's own mute setting
+// does not work: setting it only drops the volume to 0 and it still reads
+// false. So mute is volume 0, and unmute puts back the level from before.
+func (m *Music) muteArgs(c Command, before *State, args []string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch c.Name {
+	case "mute":
+		if before != nil && before.Volume > 0 {
+			m.unmuteTo = before.Volume
+		}
+		return []string{"volume", "0"}
+	case "unmute":
+		if before != nil && before.Volume > 0 {
+			return []string{"volume", strconv.Itoa(before.Volume)} // already audible
+		}
+		level := m.unmuteTo
+		if level <= 0 {
+			level = defaultUnmuteVolume
+		}
+		return []string{"volume", strconv.Itoa(level)}
+	}
+	return args
 }
 
 // Do runs a command, then re-reads Music until the result shows or time runs
@@ -338,6 +374,7 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 	defer m.release()
 
 	before, _ := m.status(ctx)
+	args = m.muteArgs(c, before, args)
 	timeout := transportTimeout
 	if strings.HasPrefix(c.Name, "play_") || c.Name == "open" {
 		timeout = startTimeout

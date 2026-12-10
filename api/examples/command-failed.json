@@ -4,6 +4,7 @@
   "message": "no track with that id",
   "ok": false,
   "state": {
+    "muted": false,
     "playlist": {
       "id": "00000000000000B1",
       "name": "Example Playlist"

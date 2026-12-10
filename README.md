@@ -88,11 +88,11 @@ Every request needs the header `X-Music-Bridge: 1`.
 | `GET /v1/info` | Version |
 
 Command names: `open`, `play`, `pause`, `clear` (stops and unloads the track), `toggle`, `next`, `previous`,
-`volume` (`level` 0-100), `seek` (`seconds`), `play_playlist` (`id`),
+`volume` (`level` 0-100), `mute` and `unmute` (volume 0, and back to the earlier level; `state` carries `muted`, true when the volume is 0), `seek` (`seconds`), `play_playlist` (`id`),
 `play_track` (`id`, and optionally `once`: true to play that song and then stop,
 instead of carrying on through the library). `GET /v1/info` lists optional
 abilities in `features`. Check there first: a bridge without `play_track_once`
-ignores the option and plays on, and a bridge without `clear` refuses that command.
+ignores the option and plays on, and a bridge without `clear` or `mute` refuses those commands.
 
 A command answers `ok` only after the bridge has re-read Music and seen the
 result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,

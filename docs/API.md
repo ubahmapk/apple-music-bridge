@@ -1,0 +1,61 @@
+# Bridge API (version 1)
+
+This is the interface the Companion module uses. Every request needs the header
+`X-Music-Bridge: 1`. Requests are accepted only from this Mac and the addresses
+in `allow`; any `Origin` header, a missing header or an unfamiliar `Host` is
+refused.
+
+| Route | Purpose |
+|---|---|
+| `POST /v1/command` | `{"id": "...", "name": "...", "args": {}}` with `Content-Type: application/json` |
+| `GET /v1/events` | Server-sent events: `health`, `state`, `heartbeat` (every 2 s) |
+| `GET /v1/playlists` | Playlists and their ids; cached, `?refresh=true` to re-read |
+| `GET /v1/search?q=` | Up to 25 tracks and their ids |
+| `GET /v1/info` | `{"api": 1, "version": "...", "features": [...], "ok": true}` |
+
+## Commands
+
+`open`, `play`, `pause`, `toggle`, `next`, `previous`, `clear` (stops and unloads
+the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
+`play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
+that song and then stop, instead of carrying on through the library).
+
+Mute sets the volume to 0 and remembers the earlier level, because Music's own
+mute property does not work. Unmute restores that level, or 30 if none is
+remembered (for example after the bridge restarted while muted). The state's
+`muted` is true when the volume is 0.
+
+## Features
+
+`GET /v1/info` lists optional abilities in `features`: `play_track_once`,
+`clear` and `mute`. Check there first. A bridge without `play_track_once`
+ignores the option and plays on; a bridge without `clear` or `mute` refuses
+those commands.
+
+## Results and errors
+
+A command answers `ok` only after the bridge has re-read Music and seen the
+result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
+`not_running`, `permission_denied`, `timeout`, `busy`, `canceled`,
+`control_disabled`, `bad_args`, `bad_command`, `script_error`.
+
+## Events
+
+A newer event stream from the same address replaces the older one. A new stream
+gets the position as of now. After that, position is re-sent only when it differs
+by more than a second from normal playback, so clients count time themselves.
+
+One example of each message, with invented data, is in [`api/examples`](../api/examples).
+A test keeps them matching the bridge. After changing the wire format run
+`go test ./internal/server -run ExampleMessages -update`.
+
+## Trying it
+
+These change what Music is playing:
+
+    B=http://127.0.0.1:8765/v1; H='X-Music-Bridge: 1'; J='Content-Type: application/json'
+    curl -sN -H "$H" $B/events
+    curl -s -H "$H" -H "$J" -d '{"name":"play"}' $B/command
+    curl -s -H "$H" -H "$J" -d '{"name":"pause"}' $B/command
+    curl -s -H "$H" $B/playlists
+    curl -s -H "$H" -H "$J" -d '{"name":"play_playlist","args":{"id":"<id>"}}' $B/command

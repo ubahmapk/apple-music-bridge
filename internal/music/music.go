@@ -79,6 +79,11 @@ const (
 	libraryWait = 30 * time.Second
 
 	confirmFor = 3 * time.Second
+	// emptyConfirmFor is how long to wait for a transport command when Music has
+	// nothing loaded. Such a command nearly always changes nothing, and the person
+	// pressing the button is waiting to be told. It is still sent, not skipped:
+	// from a stopped Music, Next can move on to the next song.
+	emptyConfirmFor = 1 * time.Second
 )
 
 var errPreempted = errors.New("preempted by a command")
@@ -293,6 +298,19 @@ func confirmed(c Command, before, now *State) bool {
 	return true
 }
 
+// confirmWindow is how long Do waits for the result of c, given the state
+// before it. A transport command on a Music with no track loaded gets the short
+// window.
+func confirmWindow(c Command, before *State) time.Duration {
+	switch c.Name {
+	case "play", "toggle", "next", "previous":
+		if before != nil && before.State == "stopped" && before.Track == nil {
+			return emptyConfirmFor
+		}
+	}
+	return confirmFor
+}
+
 // Do runs a command, then re-reads Music until the result shows or time runs
 // out. It keeps its turn for the whole sequence. On a mismatch, playback is
 // left as it is.
@@ -327,7 +345,7 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 	if _, err := m.run(ctx, timeout, args...); err != nil {
 		return before, err
 	}
-	deadline := time.Now().Add(confirmFor)
+	deadline := time.Now().Add(confirmWindow(c, before))
 	for {
 		now, err := m.status(ctx)
 		if err == nil && confirmed(c, before, now) {

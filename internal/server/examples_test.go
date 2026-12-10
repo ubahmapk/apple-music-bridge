@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"net/http/httptest"
@@ -82,7 +83,7 @@ func TestExampleMessages(t *testing.T) {
 		if change != nil {
 			change(&q)
 		}
-		r := httptest.NewRequest(q.method, q.path, strings.NewReader(q.body))
+		r := httptest.NewRequestWithContext(context.Background(), q.method, q.path, strings.NewReader(q.body))
 		r.RemoteAddr, r.Host = q.remote, q.host
 		for k, v := range q.headers {
 			r.Header.Set(k, v)

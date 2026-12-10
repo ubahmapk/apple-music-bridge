@@ -62,16 +62,15 @@ Install once: `brew install golangci-lint` and
 - **Listening:** the server binds one configured address and never `0.0.0.0` or
   `::`. Keep it that way. Do not add a listener, a debug endpoint or CORS
   headers without asking.
-- **Token:** compare with `crypto/subtle.ConstantTimeCompare`. Never log or echo
-  the token, in errors too. The token and config files stay mode `0600`. They
-  are in `.gitignore`; keep them out of commits, tests and fixtures.
+- **Config file:** it stays mode `0600`. Keep real settings out of commits, tests
+  and fixtures.
 - **Requests:** cap bodies with `http.MaxBytesReader` and decode into typed
   structs. Reject unknown or malformed input with a clear error.
 - **HTTP servers and clients:** every `http.Server` sets `ReadHeaderTimeout`
   (add the other timeouts if a handler streams nothing). Every outbound call
   has a context deadline or a client `Timeout`. The only outbound call today is
   the update check; do not add telemetry or other network calls.
-- **Randomness:** `crypto/rand` for tokens, IDs and anything an attacker must not
+- **Randomness:** `crypto/rand` for IDs and anything an attacker must not
   guess. `math/rand` is fine for non-security jitter and tests.
 - **Files and paths:** treat paths from requests or config as untrusted. Use
   `filepath.IsLocal` or `os.Root`, not `filepath.Clean` alone, and watch

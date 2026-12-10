@@ -77,10 +77,12 @@ func Enabled() bool {
 
 // Enable writes the LaunchAgent for the app at bundle. It replaces an older one.
 func Enable(bundle string) error {
+	//nolint:gosec // ~/Library/LaunchAgents is a standard 0755 folder
 	if err := os.MkdirAll(dir(), 0o755); err != nil {
 		return err
 	}
 	tmp := File() + ".tmp"
+	//nolint:gosec // a LaunchAgent file is normally 0644; it holds no secret
 	if err := os.WriteFile(tmp, plist(bundle), 0o644); err != nil {
 		return err
 	}

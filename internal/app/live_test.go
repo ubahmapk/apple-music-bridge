@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net"
 	"net/netip"
 	"sync/atomic"
@@ -22,9 +23,9 @@ func TestLiveAddressLeavingThisMacFallsBack(t *testing.T) {
 			if !present.Load() {
 				return nil, &net.OpError{Op: "listen", Err: net.ErrClosed}
 			}
-			return net.Listen("tcp", "127.0.0.1:0") // stands in for the network address
+			return (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0") // stands in for the network address
 		}
-		return net.Listen("tcp", addr)
+		return (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 	}
 	t.Cleanup(func() { listenTCP = old })
 	restore := config.UseOwnAddrs(func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.0.2.1")} })

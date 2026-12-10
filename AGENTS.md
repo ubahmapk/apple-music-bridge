@@ -68,8 +68,10 @@ Install once: `brew install golangci-lint` and
   structs. Reject unknown or malformed input with a clear error.
 - **HTTP servers and clients:** every `http.Server` sets `ReadHeaderTimeout`
   (add the other timeouts if a handler streams nothing). Every outbound call
-  has a context deadline or a client `Timeout`. The only outbound call today is
-  the update check; do not add telemetry or other network calls.
+  has a context deadline or a client `Timeout`. The only outbound calls are
+  the click-only update check and, after a second confirmation, the download of
+  the release zip and its `.sig` from the project's own release URL (see
+  `docs/DEVELOPING.md`). Do not add telemetry or other network calls.
 - **Randomness:** `crypto/rand` for IDs and anything an attacker must not
   guess. `math/rand` is fine for non-security jitter and tests.
 - **Files and paths:** treat paths from requests or config as untrusted. Use

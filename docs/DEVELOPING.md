@@ -40,10 +40,56 @@ The bridge listens on one address only. It never listens on all addresses. The
 address is saved only after the bridge is really listening there. Moving it
 drops open connections, and Companion reconnects.
 
-The one outbound internet call is **Check for update…**: a request to
-`https://api.github.com/repos/ubahmapk/apple-music-bridge/releases/latest`,
-only when chosen, with the client name `apple-music-bridge`. It only reads the
-answer and can open the project's releases page.
+Outbound internet calls happen only when the owner chooses **Check for
+update…** (and then **Install update**), with the client name
+`apple-music-bridge`:
+
+- a request to
+  `https://api.github.com/repos/ubahmapk/apple-music-bridge/releases/latest`;
+- on **Install update**, two downloads from
+  `https://github.com/ubahmapk/apple-music-bridge/releases/download/<tag>/`:
+  the zip and its `.sig`. Nothing else is fetched. Every redirect hop must be
+  https, and the zip is not used until its signature has been checked.
+
+## Self-update
+
+- **Trust.** `release-sign` signs `"apple-music-bridge release\n<version>\n<sha256 of the zip>\n"`
+  with an ed25519 key. The public key is the `publicKeys` constant in
+  `internal/update/trust.go` (a comma separated hex list, so a key can be
+  replaced: ship a release that lists both). With no key the bridge refuses to
+  install, which is how every build behaves until the key is made. The app stays
+  ad-hoc signed; the signature is what makes an update trusted.
+- **The key never goes to GitHub.** It lives in 1Password, and the owner signs
+  each release on their own Mac. Making it (once): run
+  `go run ./cmd/release-sign keygen` in a terminal, create a 1Password item
+  named "Apple Music Bridge release key" in the Private vault with the secret in
+  a field `seed` and the public key in a field `public`, then clear the terminal.
+  Put the public key in `publicKeys` in `internal/update/trust.go`, in the
+  commit of the first release that should be installable. `scripts/sign.env`
+  holds only a pointer to the field (change it if the vault or item differs).
+  Losing the key means shipping one release by hand with a new key.
+- **Signing a release.** After the Release workflow has made the draft, check
+  out the tag and run `scripts/sign-release.sh v0.2.0`. It downloads the zip the
+  workflow built, checks the checksum, builds `release-sign` from the tagged
+  source, checks the key is the one built into that release, signs through
+  `op run` (Touch ID), and uploads the `.sig` to the draft. Then read the draft
+  and publish. Tags with a suffix such as `v0.3.0-rc.1` become pre-releases and
+  are never signed, so nobody is offered them. Unverified: that `gh` can read
+  and upload to a *draft* by tag; if it cannot, attach the `.sig` in the draft's
+  edit page on github.com.
+- **Install steps.** Download and check the signature, unpack safely (one
+  top-level app, no links, size caps), check the bundle id and version and
+  `codesign --verify`, then swap the app with `renamex_np(RENAME_SWAP)` so the
+  path always holds a whole app. The old bridge starts `update-watchdog` from
+  the old app's binary and quits. The watchdog opens the new app, waits up to 90
+  seconds of awake time for it to report healthy (about 5 seconds after it
+  listens), and otherwise swaps the old app back and restarts it. The result is
+  in `update-result.json` next to the settings file and is shown once.
+- **If something is left over.** A folder `.apple-music-bridge-update` next to
+  the app with a `PENDING` file means an update did not finish. The menu shows
+  **An update did not finish. Remove the kept version…**, which deletes the
+  folder after a confirmation; until it is gone no new update starts. The old app is in `.apple-music-bridge-update/new/`; to go
+  back by hand, quit the bridge and move that app over the installed one.
 
 ## Menu test checklist
 
@@ -78,13 +124,15 @@ Run the app, then work through the menu bar icon:
    and makes a **draft** GitHub release with `Apple-Music-Bridge-<version>-arm64.zip`,
    its `.sha256`, and the changelog section as the notes. It stops if the
    changelog has no section for the version.
-5. Read the draft, then publish it. To try the build first, use **Run workflow**
-   on a branch: it keeps the zip as a build artifact and releases nothing.
+5. Sign it (see "Self-update", `scripts/sign-release.sh`), read the draft, then
+   publish it. Without the `.sig` installed bridges are not offered the update.
+   To try the build first, use **Run workflow** on a branch: it keeps the zip as
+   a build artifact and releases nothing.
 
 ## Decisions and later work
 
 - Releases are not signed with a Developer ID or notarised, so macOS warns on
   first open. The README says how to open the app anyway.
 - Releases are for Apple silicon only; there is no Intel or universal build.
-- Later phase: downloading and installing updates from the app. Today
-  **Check for update…** only tells and links.
+- Later phase: Companion asking a bridge to update remotely. Today the update is
+  started from the menu on each Mac.

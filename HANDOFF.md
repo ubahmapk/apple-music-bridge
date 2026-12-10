@@ -34,7 +34,8 @@ Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
 | Releases are not signed with a Developer ID or notarised | The owner decided against it. The README tells people how to use Open Anyway. | The owner asks |
 | Apple silicon only; no Intel or universal build | The owner decided: no Intel build is needed. | The owner asks |
 | Delivered as a zip on a GitHub release | Simplest thing that works for a handful of Macs | Self-update is built |
-| **Check for update…** only reads and links; it never downloads or installs | Self-download and install is a planned later phase, not part of 0.2.0 | The owner starts that phase |
+| **Check for update…** can install, but only from the menu, only after a second confirmation, and only a zip whose ed25519 signature matches a key compiled into the bridge. Companion cannot trigger it. | The owner wanted the update on each Mac to be one click; remote start is a later phase | The owner starts that phase |
+| The app stays ad-hoc signed; the update signature is the trust | A rebuild with the same bundle id kept the Music permission on the owner's Mac (2026-12-10), so no certificate is needed | The permission is lost on an update |
 | The bridge is a Go program that runs its own script, not a wrapper around `amp` (helmedeiros/amp v0.12.1) | A 2026-12 review found that `amp` copies a playlist into its own "amp queue" playlist, so the caller cannot tell which playlist is playing. It falls back to a fuzzy song search and reports success. A hung `amp` leaves its `osascript` running. It cannot play one exact song. | Never, unless those are fixed |
 | No Bitfocus Listener agent | The original design used it. Listener only sends commands one way, so Companion could not get state back. HTTP with SSE replaced it. | Never |
 | Mute is held by the bridge: volume 0 plus a remembered level (30 if none is remembered) | Music's own mute property does not work | Music's mute is shown to work |
@@ -50,8 +51,18 @@ Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
   listener, debug endpoint or CORS header.
 - **The one JXA script.** Values reach it only as arguments (`argv`). Never build
   script text from a request, the config file or anything read from disk.
-- **Outbound network.** The only call is the click-only update check, with the
-  client name `apple-music-bridge`. No telemetry.
+- **Outbound network.** The click-only update check, and the two downloads
+  (zip and `.sig`) after **Install update** is confirmed, only from the project's
+  release URL and only over https, with the client name `apple-music-bridge`. No
+  telemetry.
+- **The update trust path.** `publicKeys` in `internal/update/trust.go`, the
+  signed message (version and file hash), the unpack rules, and the watchdog's
+  path checks. The signing key stays in 1Password, never in GitHub, and is
+  never printed or passed as an argument; releases are signed on the owner's Mac
+  with `scripts/sign-release.sh`. The first key: add its public half to
+  `publicKeys` in the same commit as the release that is meant to be
+  installable; a bridge built before the key exists can never self-update and
+  needs one manual install.
 - **The wire contract** (`X-Music-Bridge: 1`, `/v1/*`, the command names, the
   error codes, the `/v1/info` feature list). The module depends on all of it.
   Change `docs/API.md` and `api/examples/*.json` together with the code.
@@ -92,6 +103,12 @@ the same pull request (`CLAUDE.md`).
 
 Say so in your own reports if you still have not checked these.
 
+- **A real self-update.** Nothing has swapped a real app in /Applications yet:
+  whether macOS App Management lets the app replace its own bundle (the code
+  assumes it maps to a clear error and rolls back), and whether the Music
+  permission survives an in-place update, are untested. The health check proves
+  the bridge is listening, not that it can control Music, so a lost permission
+  would not roll back.
 - **The menu, by hand.** The checklist in `docs/DEVELOPING.md` has not been run
   end to end on a real Mac since the lint pull request touched `internal/tray`
   (Copy bridge address, Open log, the dialogs).
@@ -112,4 +129,4 @@ Say so in your own reports if you still have not checked these.
 - Some indirect Go modules have newer versions and were not bumped
   (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
   brought to v0.51.0. Run `govulncheck` before any bump.
-- A later phase: the bridge downloads and installs its own updates.
+- A later phase: Companion asking a bridge to update remotely.

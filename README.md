@@ -71,7 +71,7 @@ address again every 10 seconds.
 | **Start at login** | Opens the bridge when you log in. Only works from the app. |
 | **Check setup** | Checks the settings file, that Music answers, and which computers are allowed. |
 | **Open log** | Opens the log file. |
-| **Check for update…** | Asks GitHub for the latest release when you choose it, and tells you what it found. It can open the release page. It never downloads or installs anything. |
+| **Check for update…** | Asks GitHub for the latest release when you choose it, and tells you what it found. If the release can be installed, it offers **Install update**; it asks once more before it does anything. It can also open the release page. |
 | Version | The version of this app. |
 | **Quit** | Stops the bridge. Companion can no longer reach this Mac. |
 
@@ -119,14 +119,27 @@ means:
   reach. **Set a password on Companion.**
 - Traffic is not encrypted. Use it only on a network you trust.
 
-The only thing the bridge sends to the internet is **Check for update…**, and
-only when you choose it. It sends no information about the Mac.
+The only things the bridge sends to the internet are the requests behind
+**Check for update…** and **Install update**, and only when you choose them. It
+sends no information about the Mac.
 
 ## Update
 
-Choose **Check for update…**. If a newer version exists, choose **Open release
-page**, download the zip, quit the bridge, and replace the app in Applications.
-Your settings stay.
+Choose **Check for update…**. If a newer version exists, choose **Install
+update** and confirm. The bridge downloads the new version, checks that it is
+signed by the project, swaps it in and restarts. Companion cannot reach the Mac
+for about half a minute and Music keeps playing. If the new version does not
+start, the bridge puts the old one back by itself and tells you. Your settings
+stay.
+
+The bridge installs an update only if its signature matches the project's
+release key, which is built into the bridge. A version too old to have the key,
+or a Mac where the app is not in a folder you can write to, shows **Open release
+page** instead: download the zip, quit the bridge, and replace the app in
+Applications by hand.
+
+macOS may ask once to let the app update other apps (**Privacy & Security >
+App Management**). Allow it.
 
 ## Uninstall
 

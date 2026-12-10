@@ -34,6 +34,27 @@ const updateScript = `on run argv
 	return button returned of result
 end run`
 
+// installScript tells the owner a newer release can be installed. It returns
+// the button chosen; Close is the default.
+const installScript = `on run argv
+	activate
+	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"Close", "Open release page", "Install update"} default button "Close"
+	return button returned of result
+end run`
+
+// installConfirmScript asks once more before the bridge replaces itself. Cancel
+// is the default, and an error.
+const installConfirmScript = `on run argv
+	activate
+	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"Cancel", "Install"} default button "Cancel" cancel button "Cancel"
+end run`
+
+// removeConfirmScript asks before a folder is deleted. Cancel is the default.
+const removeConfirmScript = `on run argv
+	activate
+	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"Cancel", "Delete"} default button "Cancel" cancel button "Cancel"
+end run`
+
 // confirmScript asks before anything is exposed. Cancel is the default.
 const confirmScript = `on run argv
 	activate

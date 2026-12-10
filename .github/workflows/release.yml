@@ -1,7 +1,15 @@
 name: Release
 
 # Pushing a tag such as v0.2.0 builds the app and creates a DRAFT release with
-# the zip attached. Read the draft, then publish it by hand.
+# the zip and its checksum attached. Read the draft, then publish it by hand.
+#
+# The draft has no update signature. Installed bridges only offer an update that
+# carries one, so the owner signs the zip on their own Mac, with the release key
+# kept in 1Password, and uploads the .sig to the draft before publishing. The
+# key is never in GitHub. See "Releasing" in docs/DEVELOPING.md.
+#
+# A tag with a suffix (for example v0.3.0-rc.1) becomes a pre-release, which is
+# never signed, so installed bridges never offer it.
 # "Run workflow" on a branch builds the same zip and keeps it as a build
 # artifact only; nothing is released.
 on:
@@ -21,10 +29,10 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - name: Check the tag matches the version file
@@ -51,7 +59,7 @@ jobs:
         run: |
           "dist/Apple Music Bridge.app/Contents/MacOS/apple-music-bridge" --version
       - name: Keep the build
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: apple-music-bridge-arm64
           path: |
@@ -62,17 +70,17 @@ jobs:
   release:
     name: Create the draft release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: apple-music-bridge-arm64
           path: dist
@@ -96,5 +104,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          # shellcheck disable=SC2086 # $flags is empty or one fixed word
           gh release create "$TAG" dist/*.zip dist/*.sha256 \
-            --draft --verify-tag --title "$TAG" --notes-file notes.md
+            --draft --verify-tag --title "$TAG" --notes-file notes.md $flags

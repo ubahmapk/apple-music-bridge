@@ -17,8 +17,9 @@ for example:
 
 ## [Unreleased]
 
-Nothing has been released yet. The first release will be 0.2.0 and will contain
-the following.
+## [0.2.0] - 2026-12-10
+
+The first release.
 
 ### Added
 
@@ -54,4 +55,5 @@ the following.
 - `GET /v1/info` reports the version, the API version and the optional features
   (`play_track_once`, `clear`, `mute`), so a client can tell an older bridge.
 
-[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/commits/main
+[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ubahmapk/apple-music-bridge/releases/tag/v0.2.0

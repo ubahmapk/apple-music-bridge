@@ -2,7 +2,8 @@
   "api": 1,
   "features": [
     "play_track_once",
-    "clear"
+    "clear",
+    "mute"
   ],
   "ok": true,
   "version": "example"

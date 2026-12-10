@@ -2,6 +2,7 @@
   "id": "1",
   "ok": true,
   "state": {
+    "muted": false,
     "playlist": {
       "id": "00000000000000B1",
       "name": "Example Playlist"

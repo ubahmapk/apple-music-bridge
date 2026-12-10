@@ -1,6 +1,7 @@
-// Package update asks GitHub whether a newer release of the bridge exists. It
-// only runs when the owner chooses "Check for update" in the menu, sends no
-// information about this Mac, and never downloads or installs anything.
+// Package update finds, downloads, verifies and installs newer releases of the
+// bridge. It only runs when the owner chooses it from the menu, and sends no
+// information about this Mac. An update is installed only if it carries a
+// signature from one of the keys built into the program.
 package update
 
 import (
@@ -20,6 +21,8 @@ const (
 	API = "https://api.github.com/repos/ubahmapk/apple-music-bridge/releases/latest"
 	// Page is where releases are listed.
 	Page = "https://github.com/ubahmapk/apple-music-bridge/releases"
+	// DownloadPrefix is where every release file must come from.
+	DownloadPrefix = Page + "/download/"
 )
 
 // Result is what the check found.
@@ -30,7 +33,23 @@ type Result struct {
 	None    bool   // no release has been published
 	Newer   bool   // Latest is newer than Current
 	Unknown bool   // Current is not a release build, so it cannot be compared
+
+	// Version is Latest without the leading v, when Latest is a plain
+	// MAJOR.MINOR.PATCH release.
+	Version string
+	// ZipURL and SigURL are the release's app and its signature, set only when
+	// both exist under DownloadPrefix with exactly the expected names.
+	ZipURL, SigURL string
 }
+
+var plainTag = regexp.MustCompile(`^v(\d+\.\d+\.\d+)$`)
+
+// ZipName is the file name of the app in a release.
+func ZipName(version string) string { return "Apple-Music-Bridge-" + version + "-arm64.zip" }
+
+// Installable reports whether this release is newer and can be installed:
+// it has the app and its signature.
+func (r Result) Installable() bool { return r.Newer && r.ZipURL != "" && r.SigURL != "" }
 
 var semver = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 
@@ -81,8 +100,12 @@ func Check(ctx context.Context, client *http.Client, api, current string) (Resul
 		return r, fmt.Errorf("GitHub answered %s", resp.Status)
 	}
 	var body struct {
-		Tag string `json:"tag_name"`
-		URL string `json:"html_url"`
+		Tag    string `json:"tag_name"`
+		URL    string `json:"html_url"`
+		Assets []struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+		} `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil || body.Tag == "" {
 		return r, fmt.Errorf("GitHub's answer was not understood")
@@ -90,6 +113,19 @@ func Check(ctx context.Context, client *http.Client, api, current string) (Resul
 	r.Latest, r.URL = body.Tag, body.URL
 	if !strings.HasPrefix(r.URL, Page+"/") {
 		r.URL = Page // never open an address the answer chose
+	}
+	if m := plainTag.FindStringSubmatch(r.Latest); m != nil {
+		r.Version = m[1]
+		zip := ZipName(r.Version)
+		want := DownloadPrefix + r.Latest + "/"
+		for _, a := range body.Assets {
+			switch {
+			case a.Name == zip && a.URL == want+zip:
+				r.ZipURL = a.URL
+			case a.Name == zip+".sig" && a.URL == want+zip+".sig":
+				r.SigURL = a.URL
+			}
+		}
 	}
 	latest, ok := parse(r.Latest)
 	cur, curOK := parse(current)

@@ -22,6 +22,12 @@ the following.
 
 ### Added
 
+- **Check for update…** can now install the update: it downloads the new
+  version, checks it is signed by the project, swaps it in and restarts. If the
+  new version does not start, the bridge goes back to the old one and says so.
+  It asks before it begins. (Until the project's signing key exists, the menu
+  keeps offering only the release page.)
+
 - A menu bar app that lets Bitfocus Companion control the Music app on a Mac and
   see what it is playing.
 - Commands: play, pause, play or pause, next, previous, set the volume, mute and

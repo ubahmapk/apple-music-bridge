@@ -3,8 +3,8 @@ package tray
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -47,6 +47,7 @@ func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 			systray.Quit()
 		}()
 		go m.loop(ctx, b, logPath, cancel)
+		go m.reportUpdate(ctx, b.Path)
 	}, nil)
 
 	err, _ := serveErr.Load().(error)
@@ -54,7 +55,7 @@ func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 }
 
 type menu struct {
-	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, update, quit *systray.MenuItem
+	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, update, kept, quit *systray.MenuItem
 
 	// version is this build, as shown in the menu and compared by the update check.
 	version string
@@ -88,6 +89,11 @@ func newMenu(version string) *menu {
 	if exe, err := os.Executable(); err == nil {
 		m.bundle, _ = login.BundlePath(exe)
 	}
+	if update.InStage(m.bundle) {
+		// This is the old copy kept after an update, which will be deleted. Do
+		// not point Start at login or an update at it.
+		m.bundle = ""
+	}
 	if m.bundle == "" {
 		m.atLogin.SetTitle("Start at login (only from the app)")
 		m.atLogin.Disable()
@@ -101,6 +107,8 @@ func newMenu(version string) *menu {
 	systray.AddSeparator()
 	m.update = systray.AddMenuItem("Check for update…", "Asks GitHub for the latest release. Nothing is sent about this Mac.")
 	info("Version " + version)
+	m.kept = systray.AddMenuItem("An update did not finish. Remove the kept version…", "A folder from an unfinished update is next to the app. Choose this to delete it so updates work again.")
+	m.kept.Hide()
 	m.quit = systray.AddMenuItem("Quit", "Stops the bridge. Companion can no longer reach this Mac.")
 	return m
 }
@@ -183,8 +191,10 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			if err := open.Start(); err != nil {
 				slog.Error("could not open the log", "err", err)
 			}
+		case <-m.kept.ClickedCh:
+			go m.clearKept(ctx)
 		case <-m.update.ClickedCh:
-			go m.checkUpdate(ctx)
+			go m.checkUpdate(ctx, b.Path, quit)
 		case <-m.quit.ClickedCh:
 			slog.Info("quit chosen from the menu")
 			quit()
@@ -195,14 +205,15 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 }
 
 // checkUpdate asks GitHub for the latest release, only because the owner chose
-// to, and tells them the result. It never downloads or installs anything.
-func (m *menu) checkUpdate(ctx context.Context) {
+// to, and tells them the result. If a newer release can be installed it offers
+// to, and installs it only after a second confirmation.
+func (m *menu) checkUpdate(ctx context.Context, configPath string, quit context.CancelFunc) {
 	if !m.asking.CompareAndSwap(false, true) {
 		return
 	}
 	defer m.asking.Store(false)
 
-	r, err := update.Check(ctx, http.DefaultClient, update.API, m.version)
+	r, err := update.Check(ctx, update.NewClient(), update.API, m.version)
 	if err != nil {
 		slog.Warn("update check failed", "err", err)
 		Alert(ctx, "Could not check for updates: "+err.Error())
@@ -213,12 +224,140 @@ func (m *menu) checkUpdate(ctx context.Context) {
 		Alert(ctx, r.Message())
 		return
 	}
+	in, keyErr := update.NewInstaller() // fails when this build has no update key
+	if r.Installable() && m.bundle != "" && keyErr == nil {
+		out, err := runScript(ctx, app.Osascript, installScript, r.Message())
+		switch {
+		case err != nil:
+			return
+		case out == "Install update":
+			m.install(ctx, in, r, configPath, quit)
+			return
+		case out == "Open release page":
+			openPage(ctx, r.URL)
+		}
+		return
+	}
 	if out, err := runScript(ctx, app.Osascript, updateScript, r.Message()); err == nil && out == "Open release page" {
-		open := exec.CommandContext(ctx, "/usr/bin/open", r.URL) //nolint:gosec // r.URL is this project's releases page and no shell is involved
-		if err := open.Start(); err != nil {
-			slog.Error("could not open the release page", "err", err)
+		openPage(ctx, r.URL)
+	}
+}
+
+func openPage(ctx context.Context, url string) {
+	open := exec.CommandContext(ctx, "/usr/bin/open", url) //nolint:gosec // url is this project's releases page and no shell is involved
+	if err := open.Start(); err != nil {
+		slog.Error("could not open the release page", "err", err)
+	}
+}
+
+// install downloads and checks the release, swaps it in, and quits so the update
+// helper can start the new version. It asks once more first, because the bridge
+// restarts and Companion loses this Mac for a short time.
+func (m *menu) install(ctx context.Context, in *update.Installer, r update.Result, configPath string, quit context.CancelFunc) {
+	prompt := "Install version " + r.Version + "?\n\nThe bridge will restart, so Companion cannot reach this Mac for about half a minute. Music keeps playing.\n\nIf the new version does not start, the bridge goes back to this one by itself."
+	if _, err := runScript(ctx, app.Osascript, installConfirmScript, prompt); err != nil {
+		return // Cancel
+	}
+	m.update.SetTitle("Installing update…")
+	m.update.Disable()
+	defer func() {
+		m.update.SetTitle("Check for update…")
+		m.update.Enable()
+	}()
+	fail := func(what string, err error) {
+		slog.Error("update not installed", "what", what, "err", err)
+		Alert(ctx, "The update was not installed. Nothing was changed. "+err.Error())
+	}
+	failChanged := func(what string, err error) {
+		slog.Error("update half installed", "what", what, "err", err)
+		Alert(ctx, "The update could not be finished and could not be undone either. The new version is installed but was not checked. The old version is in the folder .apple-music-bridge-update next to the app. Quit and open the app again to see if it works. "+err.Error())
+	}
+
+	st, err := in.Stage(ctx, m.bundle, r)
+	if err != nil {
+		fail("stage", err)
+		return
+	}
+	nonce, err := update.NewNonce()
+	if err != nil {
+		fail("nonce", err)
+		_ = os.RemoveAll(st.Dir)
+		return
+	}
+	if err := update.Swap(m.bundle, st); err != nil {
+		fail("swap", err)
+		return
+	}
+	paths := update.PathsFor(configPath)
+	w := &update.Watchdog{
+		App: m.bundle, Previous: st.App, StageDir: st.Dir, Marker: paths.Marker, Nonce: nonce,
+		Outcome: paths.Outcome, Config: configPath, From: m.version, To: r.Version, WaitPID: os.Getpid(),
+	}
+	if err := update.WatchdogCommand(ctx, w); err != nil {
+		// Nothing can bring the new version up or take it back, so undo the swap now.
+		if xerr := update.Exchange(m.bundle, st.App); xerr != nil {
+			failChanged("watchdog and undo", errors.Join(err, xerr))
+			return
+		}
+		_ = os.RemoveAll(st.Dir)
+		fail("watchdog", err)
+		return
+	}
+	slog.Info("update installed, restarting", "from", m.version, "to", r.Version)
+	quit()
+}
+
+// reportUpdate tells the owner how the last update went, once, and shows a
+// menu line if an update was left unfinished.
+func (m *menu) reportUpdate(ctx context.Context, configPath string) {
+	if o, ok := update.ReadOutcome(update.PathsFor(configPath).Outcome); ok {
+		switch o.Result {
+		case "rolled_back":
+			Alert(ctx, "The update to version "+o.To+" did not work, so the bridge went back to version "+o.From+". "+o.Reason+". Details are in the log.")
 		}
 	}
+	if m.bundle == "" {
+		return
+	}
+	// A good update is recorded a few seconds after this bridge starts, once it
+	// has reported it is working, so look again shortly.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(30 * time.Second):
+	}
+	if o, ok := update.ReadOutcome(update.PathsFor(configPath).Outcome); ok && o.Result == "updated" {
+		slog.Info("updated", "from", o.From, "to", o.To)
+		Alert(ctx, "The bridge was updated from version "+o.From+" to version "+o.To+".")
+	}
+	// Wait: right after an update the helper is still tidying up.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(90 * time.Second):
+	}
+	if prev, ok := update.Leftover(m.bundle); ok {
+		slog.Warn("a previous version of the app was kept", "where", prev)
+		m.kept.Show()
+	}
+}
+
+// clearKept deletes the folder of an update that did not finish, after the owner
+// confirms. Until it is gone no new update is started.
+func (m *menu) clearKept(ctx context.Context) {
+	if m.bundle == "" {
+		return
+	}
+	prompt := "Delete the folder of the unfinished update?\n\nIt holds a copy of the previous version of this app. The app you are running stays."
+	if _, err := runScript(ctx, app.Osascript, removeConfirmScript, prompt); err != nil {
+		return // Cancel
+	}
+	if err := update.Clear(m.bundle); err != nil {
+		slog.Error("could not remove the unfinished update", "err", err)
+		Alert(ctx, "The folder could not be removed: "+err.Error())
+		return
+	}
+	m.kept.Hide()
 }
 
 // changeNetwork lets the owner pick the one address the bridge listens on. A

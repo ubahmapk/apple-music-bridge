@@ -1,180 +1,146 @@
-# apple-music-bridge
+# Apple Music Bridge
 
-Let [Bitfocus Companion](https://bitfocus.io/companion) control the Music app on a
-Mac and see what it is playing. A small menu bar app runs on each Mac; Companion
-connects to it over the network.
+A small menu bar app for a Mac. It lets [Bitfocus Companion](https://bitfocus.io/companion)
+control the Music app on that Mac (play, pause, volume, playlists and more) and
+see what it is playing. Companion talks to the bridge over your network, so one
+Companion can run Music on several Macs.
 
-**Status: early.** Tested on two Macs, one running the bridge and one running Companion. The Companion module is
+You also need the Companion module,
 [companion-module-apple-music](https://github.com/ubahmapk/companion-module-apple-music).
-Not affiliated with or endorsed by Apple.
+Its help page covers the buttons, feedbacks and variables. This page covers the
+Mac.
 
-## Build
+Not affiliated with or endorsed by Apple. Released under the MIT license.
 
-Needs macOS, Go and the Xcode command line tools (the menu bar library uses cgo).
+## What you need
 
-    go test ./...
-    ./scripts/bundle.sh
-    open "dist/Apple Music Bridge.app"
+- A Mac with the Music app, signed in the way you normally use it. The bridge
+  controls Music; it does not play anything itself.
+- An Apple silicon Mac. Releases are not built for Intel Macs.
+- Bitfocus Companion 5 on any computer that can reach the Mac over the network.
 
-The first run asks for permission to control Music. The app is ad-hoc signed, so
-macOS may ask again after a rebuild.
+## Install
 
-Without the menu bar icon, in a terminal:
+1. Download the zip from the [Releases page](https://github.com/ubahmapk/apple-music-bridge/releases)
+   and open it. You get **Apple Music Bridge.app**.
+2. Move the app to the Applications folder and open it.
+3. The app is not signed or notarised by Apple, so macOS may refuse to open it the first time.
+   In **System Settings, Privacy & Security**, scroll down to the message about
+   Apple Music Bridge and choose **Open Anyway**.
+4. A music note appears in the menu bar. There is no window and no Dock icon.
+5. macOS asks whether Apple Music Bridge may control Music. Choose **OK**. If you
+   chose Don't Allow, turn it on in **System Settings, Privacy & Security,
+   Automation**, under Apple Music Bridge.
+6. In the menu, tick **Start at login** so it comes back after a restart.
 
-    go run ./cmd/apple-music-bridge serve --no-tray
+## Connect Companion
 
-Nothing is installed and nothing starts at login yet.
+By default the bridge answers only on the Mac it runs on. To let Companion on
+another computer in, do these two things in the bridge's menu:
 
-## Settings
+1. **Network address…** and choose this Mac's address on your network. macOS asks
+   you to confirm, because other computers can then reach the bridge. Choose
+   **This Mac only** to go back.
+2. **Change Companion address…** and enter the address of the computer that runs
+   Companion. Only the addresses in this list, and the Mac itself, can send
+   commands.
 
-`~/Library/Application Support/apple-music-bridge/config.toml`, created when first
-changed. The log is `~/Library/Logs/apple-music-bridge/bridge.log`.
+Then in Companion, add a connection from the **Apple Music** module. Enter the
+Mac's address and the port (8765 unless you changed it). **Copy bridge address**
+in the menu copies the address and port. The connection's status should turn
+green. If Companion runs on the same Mac, use the Mac's address in the module
+once you have chosen a network address.
 
-    listen = "127.0.0.1:8765"   # one IP address of this Mac; see "Listening on the network"
-    allow = ["192.0.2.10"]      # Companion; this Mac itself is always allowed
+Give the Mac a fixed address in your router. If its address changes, the bridge
+falls back to this Mac only and shows a problem in the menu, then tries the saved
+address again every 10 seconds.
+
+## The menu
+
+| Item | What it does |
+|---|---|
+| Top line | The connection state: for example "Listening, nothing connected", "Listening, 1 connected", "Remote control is off" or a problem. |
+| Second line | What Music is playing. |
+| **Allow remote control** | Untick it and Companion can still see what is playing, but every command is refused. |
+| **Copy bridge address** | Copies the address and port for Companion's settings. |
+| Listening on | The address the bridge is using now. |
+| **Network address…** | Choose the address other computers use, or this Mac only. |
+| Companion | The computers allowed to send commands. |
+| Last refused | The address of the last computer that was turned away. If Companion cannot connect, check this line. |
+| **Change Companion address…** | Change the list of allowed computers. Use commas for more than one. |
+| **Start at login** | Opens the bridge when you log in. Only works from the app. |
+| **Check setup** | Checks the settings file, that Music answers, and which computers are allowed. |
+| **Open log** | Opens the log file. |
+| **Check for update…** | Asks GitHub for the latest release when you choose it, and tells you what it found. It can open the release page. It never downloads or installs anything. |
+| Version | The version of this app. |
+| **Quit** | Stops the bridge. Companion can no longer reach this Mac. |
+
+## Settings file
+
+The menu changes this file for you. You rarely need to open it.
+
+`~/Library/Application Support/apple-music-bridge/config.toml`
+
+    listen = "127.0.0.1:8765"   # one address of this Mac; "127.0.0.1" means this Mac only
+    allow = ["192.0.2.10"]      # computers that may send commands; this Mac is always allowed
     allow_control = true        # false: report state, refuse every command
     hosts = []                  # extra DNS names Companion may use for this Mac
 
-Companion can reach the bridge by this Mac's IP address, `localhost`, or its own
-`.local` name without any setting. To use any other DNS name, list it in `hosts`
-(plain names only: no port, wildcard or IP address). The refusal message names the
-Host header it saw, so a wrong name is easy to spot.
+Companion can reach the bridge by the Mac's IP address, `localhost`, or its own
+`.local` name. To use another DNS name, add it to `hosts` (plain names only). A
+running bridge picks up changes at once. A file it cannot read is ignored, the
+last good settings stay in force, and the menu says so.
 
-A running bridge picks up every change at once, `listen` included. A file it
-cannot read is ignored and the last good settings stay in force.
+## Troubleshooting
 
-Commands print JSON: `status`, `doctor`, `allow <ip>`, `deny <ip>`,
-`listen <ip> | --this-mac-only` (see below).
+| What you see | Likely cause | What to do |
+|---|---|---|
+| Companion cannot connect | The bridge is not running, or is on this Mac only | Check the menu bar for the music note. Under **Network address…**, choose the Mac's network address. |
+| Companion cannot connect; the menu shows an address in **Last refused** | Companion's address is not on the list | **Change Companion address…** and add that address. |
+| The status in Companion says Music is not running | Music is closed | Open Music, or use the module's Open Music action. |
+| The status says remote control is switched off | **Allow remote control** is unticked | Tick it in the menu. |
+| Buttons fail with a permission message | macOS has not allowed the bridge to control Music | **System Settings, Privacy & Security, Automation**: turn on Music under Apple Music Bridge. |
+| The menu shows "Settings file ignored" | The settings file has an error | Fix or delete the file. The bridge keeps the last good settings meanwhile. |
+| The menu shows "Problem: …" about the address | The saved address is no longer an address of this Mac | Pick a new one in **Network address…**. |
+| Buttons fail with nothing loaded | Music has nothing to play | Play a song or playlist in Music first. |
 
-## Listening on the network
-
-By default the bridge listens on this Mac only (`127.0.0.1`), so no other computer
-can reach it. For a Companion on another machine, choose the one address of this
-Mac it should listen on:
-
-- Menu bar icon, **Network address…**: pick **This Mac only** or one of this Mac's
-  IPv4 addresses. A network address asks for confirmation first. The setting is
-  saved only after the bridge is really listening there.
-- Or in a terminal: `apple-music-bridge listen 192.0.2.5 --yes`, and
-  `apple-music-bridge listen --this-mac-only` to go back. The output says whether
-  the running bridge now answers there (`"bound": "true"`).
-
-Then list the Companion machine's address under `allow` (**Change Companion
-address…**, or `apple-music-bridge allow <ip>`). Until you do, nobody but this Mac
-can send commands. In Companion, use this Mac's address and the port.
-
-Only one specific address is accepted: `0.0.0.0`, `::`, host names and broadcast
-or multicast addresses are refused. The bridge answers on that address only, so
-once it is a network address, `127.0.0.1` no longer works: a Companion running on
-this same Mac must use the network address too (it is accepted as this Mac). Moving the bridge drops open connections, and
-Companion reconnects to the new address. A program on this Mac that connects to
-this Mac's own network address is treated as this Mac, not as a stranger.
-
-Reserve the address for this Mac in your router, or give it a fixed one. If the
-saved address is not available when the bridge starts (for example after a change
-of address), the bridge listens on this Mac only, shows a problem in the menu, and
-tries the saved address again every 10 seconds. It never listens on all addresses.
-
-## API
-
-Every request needs the header `X-Music-Bridge: 1`.
-
-| Route | Purpose |
-|---|---|
-| `POST /v1/command` | `{"id": "...", "name": "...", "args": {}}` with `Content-Type: application/json` |
-| `GET /v1/events` | Server-sent events: `health`, `state`, `heartbeat` (every 2 s) |
-| `GET /v1/playlists` | Playlists and their ids; cached, `?refresh=true` to re-read |
-| `GET /v1/search?q=` | Up to 25 tracks and their ids |
-| `GET /v1/info` | Version |
-
-Command names: `open`, `play`, `pause`, `clear` (stops and unloads the track), `toggle`, `next`, `previous`,
-`volume` (`level` 0-100), `mute` and `unmute` (volume 0, and back to the earlier level; `state` carries `muted`, true when the volume is 0), `seek` (`seconds`), `play_playlist` (`id`),
-`play_track` (`id`, and optionally `once`: true to play that song and then stop,
-instead of carrying on through the library). `GET /v1/info` lists optional
-abilities in `features`. Check there first: a bridge without `play_track_once`
-ignores the option and plays on, and a bridge without `clear` or `mute` refuses those commands.
-
-A command answers `ok` only after the bridge has re-read Music and seen the
-result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
-`not_running`, `permission_denied`, `timeout`, `busy`, `canceled`,
-`control_disabled`, `bad_args`, `bad_command`, `script_error`.
-
-A newer event stream from the same address replaces the older one. A new stream
-gets the position as of now; after that, position is re-sent only when it differs
-by more than a second from normal playback, so clients count time themselves.
-
-One example of each message, with invented data, is in [`api/examples`](api/examples).
-A test keeps them matching the bridge; after changing the wire format run
-`go test ./internal/server -run ExampleMessages -update`.
+**Check setup** and the log (**Open log**) say more. The log is
+`~/Library/Logs/apple-music-bridge/bridge.log`.
 
 ## Security
 
-There are no passwords or tokens. The bridge accepts only the addresses in
-`allow` and this Mac itself (loopback and its own addresses), and refuses
-browser-style requests (any `Origin`, a
-missing header, or an unfamiliar `Host`).
+There are no passwords. The bridge accepts commands only from the Mac itself and
+the addresses on the Companion list, and refuses requests from web pages. That
+means:
 
-That means:
+- A device that takes over Companion's address, or any program on a computer on
+  that list, can control Music.
+- Anyone who can use Companion's web interface can control every Mac it can
+  reach. **Set a password on Companion.**
+- Traffic is not encrypted. Use it only on a network you trust.
 
-- A device that takes over Companion's address, or any program on an allowed
-  machine, can control Music.
-- **Anyone who can use Companion's own web interface can control every Mac it can
-  reach. Set Companion's admin password.**
-- Traffic is not encrypted. Use it on a network you trust.
+The only thing the bridge sends to the internet is **Check for update…**, and
+only when you choose it. It sends no information about the Mac.
 
-## How it works
+## Update
 
-    Companion --HTTP + SSE--> bridge --osascript--> Music
+Choose **Check for update…**. If a newer version exists, choose **Open release
+page**, download the zip, quit the bridge, and replace the app in Applications.
+Your settings stay.
 
-One fixed script is built into the program; values reach it only as arguments.
-One script runs at a time, commands go ahead of reads, and a hung script is
-killed. The bridge asks Music for its state every 2 s while playing and 5 s
-otherwise; that stays on the Mac. Only changes and heartbeats cross the network.
+## Uninstall
 
-The one thing the bridge sends to the internet is **Check for update…**, and
-only when you choose it: one request to GitHub's releases page for this project,
-with the client name `apple-music-bridge` and nothing about this Mac. It tells
-you what it found and can open the release page. It never downloads or installs
-anything.
+1. Untick **Start at login**, then **Quit**.
+2. Delete **Apple Music Bridge.app**.
+3. Optional: delete `~/Library/Application Support/apple-music-bridge` and
+   `~/Library/Logs/apple-music-bridge`, and remove Apple Music Bridge from
+   **Privacy & Security, Automation**.
 
-It cannot tell whether sound is actually audible.
+## More
 
-## Test checklist
-
-Run the app, then work through the menu bar icon (a pair of notes):
-
-1. The top two lines show the connection state and the current track.
-2. Untick **Allow remote control**. A command now answers `control_disabled`.
-3. **Change Companion address…** opens a dialog in front. Cancel changes nothing;
-   `0.0.0.0` is refused; a valid address appears in the menu.
-4. **Check setup** reports each check. **Open log** and **Copy bridge address** work.
-   The greyed line above Quit reads **Version** and the build (`0.2.0+abc1234` from
-   `scripts/bundle.sh`, plain `0.2.0` from a `go build`); `apple-music-bridge --version` and `GET /v1/info` give the same.
-   **Check for update…** answers with a dialog: no release yet, up to date, or a
-   newer version with an **Open release page** button.
-5. **Network address…** lists **This Mac only** and this Mac's addresses. Cancel
-   changes nothing. Choosing a network address asks first (Cancel is the default),
-   then the line "Listening on" shows it. Choosing **This Mac only** goes back.
-6. **Start at login** ticks and unticks. Ticked, it writes
-   `~/Library/LaunchAgents/io.github.ubahmapk.apple-music-bridge.plist`, which opens
-   the app at the next login; unticked, it removes that file. It is greyed out when
-   the program is not run from the `.app`. If the app is moved, the next start
-   rewrites the file to point at the new place.
-7. **Quit** removes the icon and stops the server.
-
-For commands (these change what Music is playing):
-
-    B=http://127.0.0.1:8765/v1; H='X-Music-Bridge: 1'; J='Content-Type: application/json'
-    curl -sN -H "$H" $B/events
-    curl -s -H "$H" -H "$J" -d '{"name":"play"}' $B/command
-    curl -s -H "$H" -H "$J" -d '{"name":"pause"}' $B/command
-    curl -s -H "$H" $B/playlists
-    curl -s -H "$H" -H "$J" -d '{"name":"play_playlist","args":{"id":"<id>"}}' $B/command
-
-## Not done yet
-
-Install and start at login, signing and notarising, universal (Intel) build, and
-testing of sleep, screen lock, Music closed and a denied permission prompt.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version.
+- [docs/API.md](docs/API.md): the HTTP interface the module uses.
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): build, test and release.
 
 ## License
 

@@ -76,15 +76,15 @@ func newMenu(version string) *menu {
 	m.status = info("Starting")
 	m.playing = info("Nothing playing")
 	systray.AddSeparator()
-	m.control = systray.AddMenuItemCheckbox("Allow remote control", "", false)
-	m.copyAddr = systray.AddMenuItem("Copy bridge address", "")
+	m.control = systray.AddMenuItemCheckbox("Allow remote control", "Untick to let Companion see what is playing but refuse every command.", false)
+	m.copyAddr = systray.AddMenuItem("Copy bridge address", "Copies the address and port to paste into the module's settings in Companion.")
 	m.listening = info("")
-	m.network = systray.AddMenuItem("Network address…", "")
+	m.network = systray.AddMenuItem("Network address…", "Choose the one address of this Mac that other computers use to reach the bridge, or this Mac only.")
 	m.allowed = info("")
 	m.refused = info("")
-	m.change = systray.AddMenuItem("Change Companion address…", "")
+	m.change = systray.AddMenuItem("Change Companion address…", "The computers allowed to send commands. Companion's address goes here.")
 	systray.AddSeparator()
-	m.atLogin = systray.AddMenuItemCheckbox("Start at login", "", login.Enabled())
+	m.atLogin = systray.AddMenuItemCheckbox("Start at login", "Opens the bridge when you log in to this Mac.", login.Enabled())
 	if exe, err := os.Executable(); err == nil {
 		m.bundle, _ = login.BundlePath(exe)
 	}
@@ -96,12 +96,12 @@ func newMenu(version string) *menu {
 	} else if changed {
 		slog.Info("start at login now points at this copy of the app", "app", m.bundle)
 	}
-	m.doctor = systray.AddMenuItem("Check setup", "")
-	m.openLog = systray.AddMenuItem("Open log", "")
+	m.doctor = systray.AddMenuItem("Check setup", "Checks the settings file, that Music answers, and which computers are allowed, and shows the result.")
+	m.openLog = systray.AddMenuItem("Open log", "Opens the bridge's log file.")
 	systray.AddSeparator()
 	m.update = systray.AddMenuItem("Check for update…", "Asks GitHub for the latest release. Nothing is sent about this Mac.")
 	info("Version " + version)
-	m.quit = systray.AddMenuItem("Quit", "")
+	m.quit = systray.AddMenuItem("Quit", "Stops the bridge. Companion can no longer reach this Mac.")
 	return m
 }
 

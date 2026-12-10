@@ -1,0 +1,111 @@
+# Handoff: apple-music-bridge
+
+For the next person, or coding agent, who picks this repository up. It records
+what was decided and why, what must not change without asking, and what has not
+been checked. How to build and release is in `docs/DEVELOPING.md`, the wire
+format is in `docs/API.md`, and the code and changelog rules are in `AGENTS.md`
+and `CLAUDE.md`. This file does not repeat them.
+
+Keep it current. When you change a decision below, change this file in the same
+pull request.
+
+## What this is
+
+A macOS menu bar program in Go. It runs an HTTP + SSE server and controls
+Music.app through one fixed `osascript` (JXA) script. It exists so that
+Bitfocus Companion, on other computers, can control Music on about eight Macs.
+
+    Companion --HTTP + SSE--> bridge --osascript--> Music
+
+Two repositories make one product. Change them together when the contract
+changes:
+
+| Repository | Role |
+| --- | --- |
+| `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
+| `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
+
+Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
+
+## Decisions, and why
+
+| Decision | Reason | Revisit when |
+| --- | --- | --- |
+| Releases are not signed with a Developer ID or notarised | The owner decided against it. The README tells people how to use Open Anyway. | The owner asks |
+| Apple silicon only; no Intel or universal build | The owner decided: no Intel build is needed. | The owner asks |
+| Delivered as a zip on a GitHub release | Simplest thing that works for a handful of Macs | Self-update is built |
+| **Check for update…** only reads and links; it never downloads or installs | Self-download and install is a planned later phase, not part of 0.2.0 | The owner starts that phase |
+| The bridge is a Go program that runs its own script, not a wrapper around `amp` (helmedeiros/amp v0.12.1) | A 2026-12 review found that `amp` copies a playlist into its own "amp queue" playlist, so the caller cannot tell which playlist is playing. It falls back to a fuzzy song search and reports success. A hung `amp` leaves its `osascript` running. It cannot play one exact song. | Never, unless those are fixed |
+| No Bitfocus Listener agent | The original design used it. Listener only sends commands one way, so Companion could not get state back. HTTP with SSE replaced it. | Never |
+| Mute is held by the bridge: volume 0 plus a remembered level (30 if none is remembered) | Music's own mute property does not work | Music's mute is shown to work |
+| Poll Music every 2 s while playing and every 5 s otherwise | The owner set it and said not to change it. Polling stays on the Mac; only changes and heartbeats cross the network. | The owner asks |
+| `ok` on a command means the bridge re-read Music and saw the change | Honest reporting. It cannot tell whether sound is audible. | Never |
+| No Apple licence wording in the docs | The projects are MIT. The owner decided. | The owner asks |
+| No screenshots in the docs | The owner decided | The owner asks |
+
+## Do not change without asking
+
+- **Listening address.** One configured address only. Never `0.0.0.0` or `::`.
+  The address is saved only after the bridge is really listening there. No new
+  listener, debug endpoint or CORS header.
+- **The one JXA script.** Values reach it only as arguments (`argv`). Never build
+  script text from a request, the config file or anything read from disk.
+- **Outbound network.** The only call is the click-only update check, with the
+  client name `apple-music-bridge`. No telemetry.
+- **The wire contract** (`X-Music-Bridge: 1`, `/v1/*`, the command names, the
+  error codes, the `/v1/info` feature list). The module depends on all of it.
+  Change `docs/API.md` and `api/examples/*.json` together with the code.
+- **Config file mode** stays `0600`. Real settings stay out of commits, tests and
+  fixtures.
+- **Commit signing.** Signing is on. If the signing agent is locked, stop and
+  tell the owner. Do not turn signing off or work around it.
+- **Never commit, push or merge unasked.** Work on a branch, open a pull request,
+  and wait for the owner to say merge. Never push to `main`; never force-push.
+  Pull requests are merged with a merge commit.
+
+## Contract with the module
+
+- The module's actions and feedbacks depend on `/v1/info` `features`
+  (`play_track_once`, `clear`, `mute`). Add a feature name only together with the
+  module change that uses it. Older bridges must keep working.
+- The module shows its own status and button texts for the error codes
+  (`not_confirmed`, `not_found`, `not_running`, `permission_denied`, `timeout`,
+  `busy`, `canceled`, `control_disabled`, `bad_args`, `bad_command`,
+  `script_error`, and `address_not_allowed` for a refused address). Adding or
+  renaming a code means updating the module's text and its `HELP.md` too.
+- Companion 5.0.2 accepts only module base 2.0 to 2.1. The module pins
+  `@companion-module/base` at 2.1.3 for that reason.
+
+## How "done" is judged
+
+The four commands in `AGENTS.md` (`gofmt -l .`, `golangci-lint run`,
+`go test -race -shuffle=on ./...`, and `govulncheck ./...` after dependency
+changes). Report which you ran. The repository has no CI, so these run on your
+machine and nowhere else. The lint rules are in `.golangci.yml`; a `//nolint`
+names the linter and gives a reason.
+
+Changelog: every change a user would notice gets a line under `[Unreleased]` in
+the same pull request (`CLAUDE.md`).
+
+## Not verified
+
+Say so in your own reports if you still have not checked these.
+
+- **The menu, by hand.** The checklist in `docs/DEVELOPING.md` has not been run
+  end to end on a real Mac since the lint pull request touched `internal/tray`
+  (Copy bridge address, Open log, the dialogs).
+- **Installing from a real downloaded zip**, and the macOS Open Anyway steps in
+  the README, on a Mac that has never run the app.
+- **Companion 5.0.2.** The module was tried against Companion 5.1.4 in Docker.
+- **Start at login file modes.** The launch agent file is written at 0o755/0o644
+  with a `nolint:gosec` and a reason. Whether launchd accepts tighter modes was
+  not tested, so they were left alone.
+
+## Open items, none started
+
+- Cut the 0.2.0 release: tag, zip `dist/Apple Music Bridge.app`, attach it, then
+  test the install steps from the real download.
+- Some indirect Go modules have newer versions and were not bumped
+  (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
+  brought to v0.51.0. Run `govulncheck` before any bump.
+- A later phase: the bridge downloads and installs its own updates.

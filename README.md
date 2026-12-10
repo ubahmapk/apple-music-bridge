@@ -131,6 +131,12 @@ One script runs at a time, commands go ahead of reads, and a hung script is
 killed. The bridge asks Music for its state every 2 s while playing and 5 s
 otherwise; that stays on the Mac. Only changes and heartbeats cross the network.
 
+The one thing the bridge sends to the internet is **Check for update…**, and
+only when you choose it: one request to GitHub's releases page for this project,
+with the client name `apple-music-bridge` and nothing about this Mac. It tells
+you what it found and can open the release page. It never downloads or installs
+anything.
+
 It cannot tell whether sound is actually audible.
 
 ## Test checklist
@@ -142,6 +148,10 @@ Run the app, then work through the menu bar icon (a pair of notes):
 3. **Change Companion address…** opens a dialog in front. Cancel changes nothing;
    `0.0.0.0` is refused; a valid address appears in the menu.
 4. **Check setup** reports each check. **Open log** and **Copy bridge address** work.
+   The greyed line above Quit reads **Version** and the build (`dev` for a plain
+   `go build`); `apple-music-bridge --version` and `GET /v1/info` give the same.
+   **Check for update…** answers with a dialog: no release yet, up to date, or a
+   newer version with an **Open release page** button.
 5. **Network address…** lists **This Mac only** and this Mac's addresses. Cancel
    changes nothing. Choosing a network address asks first (Cancel is the default),
    then the line "Listening on" shows it. Choosing **This Mac only** goes back.

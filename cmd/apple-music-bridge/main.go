@@ -66,7 +66,7 @@ func serve(ctx context.Context, path string, noTray bool) error {
 	if noTray {
 		return <-b.Done
 	}
-	if err := tray.Run(ctx, b, logPath); err != nil {
+	if err := tray.Run(ctx, b, logPath, version); err != nil {
 		// The icon is gone by now; say why instead of vanishing silently.
 		slog.Error("bridge stopped", "err", err)
 		tray.Alert("Apple Music Bridge stopped: " + err.Error())

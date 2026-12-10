@@ -1,6 +1,7 @@
 package login
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +36,7 @@ func TestBundlePath(t *testing.T) {
 		"/Applications/X.app/Contents/MacOS/sub/dir",
 		"",
 	} {
-		if got, err := BundlePath(exe); err != ErrNotBundled {
+		if got, err := BundlePath(exe); !errors.Is(err, ErrNotBundled) {
 			t.Errorf("BundlePath(%q) = %q, %v; want ErrNotBundled", exe, got, err)
 		}
 	}

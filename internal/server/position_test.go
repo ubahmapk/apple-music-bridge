@@ -28,7 +28,11 @@ func TestNewSubscriberGetsCurrentPosition(t *testing.T) {
 		s.seenAt = time.Now().Add(-c.ago)
 
 		_, first := s.subscribe(netip.MustParseAddr("127.0.0.1"))
-		got := first[1].data.(*music.State).Position
+		st, ok := first[1].data.(*music.State)
+		if !ok {
+			t.Fatalf("%s: first[1] is %T, want *music.State", name, first[1].data)
+		}
+		got := st.Position
 		if math.Abs(got-c.want) > 0.5 {
 			t.Errorf("%s: new stream got position %.1f, want %.1f", name, got, c.want)
 		}

@@ -43,7 +43,7 @@ end run`
 // These run apart from the Music script queue, so an open dialog never stalls
 // polling or commands.
 func runScript(ctx context.Context, osascript, script string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, osascript, append([]string{"-"}, args...)...)
+	cmd := exec.CommandContext(ctx, osascript, append([]string{"-"}, args...)...) //nolint:gosec // osascript is set by the program; values travel as argv, never as script text
 	cmd.Stdin = strings.NewReader(script)
 	out, err := cmd.Output()
 	return strings.TrimRight(string(out), "\n"), err

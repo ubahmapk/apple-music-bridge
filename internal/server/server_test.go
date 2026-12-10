@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -49,7 +50,7 @@ func good() req {
 }
 
 func send(s *Server, q req) (int, result) {
-	r := httptest.NewRequest(q.method, q.path, strings.NewReader(q.body))
+	r := httptest.NewRequestWithContext(context.Background(), q.method, q.path, strings.NewReader(q.body))
 	r.RemoteAddr, r.Host = q.remote, q.host
 	for k, v := range q.headers {
 		r.Header.Set(k, v)
@@ -136,7 +137,7 @@ func TestNewStreamReplacesOldOne(t *testing.T) {
 	s.listen = strings.TrimPrefix(srv.URL, "http://")
 
 	open := func() (*http.Response, *bufio.Reader) {
-		r, _ := http.NewRequest("GET", srv.URL+"/v1/events", nil)
+		r, _ := http.NewRequestWithContext(context.Background(), "GET", srv.URL+"/v1/events", nil)
 		r.Header.Set(Header, "1")
 		res, err := http.DefaultClient.Do(r)
 		if err != nil || res.StatusCode != 200 {
@@ -149,9 +150,9 @@ func TestNewStreamReplacesOldOne(t *testing.T) {
 		return res, br
 	}
 	first, firstReader := open()
-	defer first.Body.Close()
+	defer func() { _ = first.Body.Close() }()
 	second, _ := open()
-	defer second.Body.Close()
+	defer func() { _ = second.Body.Close() }()
 
 	ended := make(chan struct{})
 	go func() {

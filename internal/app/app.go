@@ -28,7 +28,9 @@ var retryEvery = 10 * time.Second
 
 // listenTCP opens a listener. A variable so tests can stand in for addresses
 // this machine does not have.
-var listenTCP = func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
+var listenTCP = func(addr string) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
+}
 
 // served is one listener with the HTTP server running on it. Closing the
 // server, not just the listener, also ends connections it has already accepted,
@@ -137,7 +139,7 @@ func bindFirst(listen func(string) (net.Listener, error), saved string) (opened,
 	fallback := netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), ap.Port()).String()
 	ln2, err2 := listen(fallback)
 	if err2 != nil {
-		return opened{}, "", fmt.Errorf("%w (and %s is not available either: %v)", err, fallback, err2)
+		return opened{}, "", fmt.Errorf("%w (and %s is not available either: %w)", err, fallback, err2)
 	}
 	return opened{ln2, fallback}, fmt.Sprintf("cannot listen on %s: %v", saved, err), nil
 }

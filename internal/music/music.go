@@ -131,7 +131,7 @@ func (m *Music) run(ctx context.Context, timeout time.Duration, args ...string) 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, m.bin, append([]string{"-l", "JavaScript", "-"}, args...)...)
+	cmd := exec.CommandContext(ctx, m.bin, append([]string{"-l", "JavaScript", "-"}, args...)...) //nolint:gosec // m.bin is osascript, set by the program; values travel as argv, never as script text
 	var out, errOut bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(script), &out, &errOut
 	// Own process group, so a deadline kills everything the call started.

@@ -19,11 +19,11 @@ import (
 
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	return ln.Addr().String()
 }
 
@@ -50,7 +50,7 @@ func start(t *testing.T, listen string) (*Bridge, string, context.CancelFunc) {
 }
 
 func request(addr, path string) (*http.Response, error) {
-	req, _ := http.NewRequest("GET", "http://"+addr+path, nil)
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "http://"+addr+path, nil)
 	req.Header.Set(server.Header, "1")
 	return (&http.Client{Timeout: 3 * time.Second}).Do(req)
 }
@@ -60,7 +60,7 @@ func answers(addr string) bool {
 	if err != nil {
 		return false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return resp.StatusCode == 200
 }
 
@@ -103,7 +103,7 @@ func TestChangeListenMovesAndClosesOldConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Body.Close()
+	defer func() { _ = stream.Body.Close() }()
 	ended := make(chan struct{})
 	go func() { _, _ = io.Copy(io.Discard, stream.Body); close(ended) }()
 
@@ -137,11 +137,11 @@ func TestChangeListenMovesAndClosesOldConnections(t *testing.T) {
 func TestChangeListenBusyPortChangesNothing(t *testing.T) {
 	a1 := freeAddr(t)
 	b, path, _ := start(t, a1)
-	hold, err := net.Listen("tcp", "127.0.0.1:0")
+	hold, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer hold.Close()
+	defer func() { _ = hold.Close() }()
 	if err := b.ChangeListen(hold.Addr().String()); err == nil {
 		t.Fatal("moved onto a busy port")
 	}
@@ -210,7 +210,7 @@ func TestFileEditMovesTheBridgeAndABusyPortIsRetried(t *testing.T) {
 	eventually(t, "move to the edited address", func() bool { live, _, _ := b.Listening(); return live == a2 && answers(a2) })
 
 	// An edit to a busy address keeps the old one, says why, and binds it once free.
-	hold, err := net.Listen("tcp", "127.0.0.1:0")
+	hold, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,9 +241,9 @@ func TestFallsBackToThisMacAndRetries(t *testing.T) {
 			if !appeared.Load() {
 				return nil, errors.New("can't assign requested address")
 			}
-			return net.Listen("tcp", "127.0.0.1:0") // stands in for the returned address
+			return (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0") // stands in for the returned address
 		}
-		return net.Listen("tcp", addr)
+		return (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 	}
 	t.Cleanup(func() { listenTCP = old })
 
@@ -274,11 +274,11 @@ func TestFallsBackToThisMacAndRetries(t *testing.T) {
 }
 
 func TestStartFailsWhenLoopbackIsBusy(t *testing.T) {
-	hold, err := net.Listen("tcp", "127.0.0.1:0")
+	hold, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer hold.Close()
+	defer func() { _ = hold.Close() }()
 	path := filepath.Join(t.TempDir(), "config.toml")
 	c := config.Default()
 	c.Listen = hold.Addr().String()

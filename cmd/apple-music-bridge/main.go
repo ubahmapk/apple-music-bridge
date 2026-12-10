@@ -59,7 +59,7 @@ func logToFile() (string, func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // the path is built from the home directory, not from input
 	if err != nil {
 		return "", nil, err
 	}
@@ -78,7 +78,7 @@ func serve(ctx context.Context, path string, noTray bool) error {
 	if err != nil {
 		slog.Error("could not start", "err", err)
 		if !noTray {
-			tray.Alert("Apple Music Bridge could not start: " + err.Error())
+			tray.Alert(context.WithoutCancel(ctx), "Apple Music Bridge could not start: "+err.Error())
 		}
 		return err
 	}
@@ -88,7 +88,7 @@ func serve(ctx context.Context, path string, noTray bool) error {
 	if err := tray.Run(ctx, b, logPath, version); err != nil {
 		// The icon is gone by now; say why instead of vanishing silently.
 		slog.Error("bridge stopped", "err", err)
-		tray.Alert("Apple Music Bridge stopped: " + err.Error())
+		tray.Alert(context.WithoutCancel(ctx), "Apple Music Bridge stopped: "+err.Error())
 		return err
 	}
 	return nil

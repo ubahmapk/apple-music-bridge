@@ -83,7 +83,7 @@ func SetListen(ctx context.Context, path, ip string, port int, yes bool) (Listen
 			return res, nil
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			return res, nil
+			return res, nil //nolint:nilerr // an address that did not answer is reported as Bound "false", not as a failure
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

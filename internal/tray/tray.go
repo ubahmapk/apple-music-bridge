@@ -23,8 +23,8 @@ import (
 
 // Alert shows a message even when there is no menu, so a failed start is never
 // silent.
-func Alert(message string) {
-	_, _ = runScript(context.Background(), app.Osascript, tellScript, message)
+func Alert(ctx context.Context, message string) {
+	_, _ = runScript(ctx, app.Osascript, tellScript, message)
 }
 
 // Run shows the menu until Quit, ctx ending, or the server stopping. It must be
@@ -151,10 +151,10 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			want := !b.Store.Get().AllowControl
 			if err := b.Store.Update(func(c *config.Config) { c.AllowControl = want }); err != nil {
 				slog.Error("could not save the control setting", "err", err)
-				go Alert("The setting was not changed: " + err.Error())
+				go Alert(ctx, "The setting was not changed: "+err.Error())
 			}
 		case <-m.copyAddr.ClickedCh:
-			cmd := exec.Command("/usr/bin/pbcopy")
+			cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
 			cmd.Stdin = strings.NewReader(b.Server.Snapshot().Listen)
 			if err := cmd.Run(); err != nil {
 				slog.Error("could not copy the address", "err", err)
@@ -172,14 +172,15 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			}
 			if err != nil {
 				slog.Error("could not change start at login", "err", err)
-				go Alert("Start at login was not changed: " + err.Error())
+				go Alert(ctx, "Start at login was not changed: "+err.Error())
 			} else {
 				slog.Info("start at login changed", "on", login.Enabled())
 			}
 		case <-m.doctor.ClickedCh:
-			go Alert(app.Report(app.Doctor(ctx, b.Path, true)))
+			go Alert(ctx, app.Report(app.Doctor(ctx, b.Path, true)))
 		case <-m.openLog.ClickedCh:
-			if err := exec.Command("/usr/bin/open", logPath).Start(); err != nil {
+			open := exec.CommandContext(ctx, "/usr/bin/open", logPath) //nolint:gosec // logPath is built by the program and no shell is involved
+			if err := open.Start(); err != nil {
 				slog.Error("could not open the log", "err", err)
 			}
 		case <-m.update.ClickedCh:
@@ -204,16 +205,17 @@ func (m *menu) checkUpdate(ctx context.Context) {
 	r, err := update.Check(ctx, http.DefaultClient, update.API, m.version)
 	if err != nil {
 		slog.Warn("update check failed", "err", err)
-		Alert("Could not check for updates: " + err.Error())
+		Alert(ctx, "Could not check for updates: "+err.Error())
 		return
 	}
 	slog.Info("update check", "current", r.Current, "latest", r.Latest, "newer", r.Newer)
 	if !r.Offer() {
-		Alert(r.Message())
+		Alert(ctx, r.Message())
 		return
 	}
 	if out, err := runScript(ctx, app.Osascript, updateScript, r.Message()); err == nil && out == "Open release page" {
-		if err := exec.Command("/usr/bin/open", r.URL).Start(); err != nil {
+		open := exec.CommandContext(ctx, "/usr/bin/open", r.URL) //nolint:gosec // r.URL is this project's releases page and no shell is involved
+		if err := open.Start(); err != nil {
 			slog.Error("could not open the release page", "err", err)
 		}
 	}
@@ -231,7 +233,7 @@ func (m *menu) changeNetwork(ctx context.Context, b *app.Bridge) {
 	live, _, _ := b.Listening()
 	ap, err := config.ParseListen(live)
 	if err != nil {
-		Alert("Nothing was changed: " + err.Error())
+		Alert(ctx, "Nothing was changed: "+err.Error())
 		return
 	}
 	port := strconv.Itoa(int(ap.Port()))
@@ -267,16 +269,16 @@ func (m *menu) changeNetwork(ctx context.Context, b *app.Bridge) {
 	}
 	if err := b.ChangeListen(pick.addr); err != nil {
 		slog.Error("could not change the address", "err", err)
-		Alert("Nothing was changed: " + err.Error())
+		Alert(ctx, "Nothing was changed: "+err.Error())
 		return
 	}
 	slog.Info("address changed from the menu", "listen", pick.addr)
 	if !toNetwork {
-		Alert("The bridge now listens on this Mac only.")
+		Alert(ctx, "The bridge now listens on this Mac only.")
 		return
 	}
-	Alert("The bridge now listens on " + pick.addr + ". In Companion, enter " +
-		strings.TrimSuffix(pick.addr, ":"+port) + " as the Mac address, and " + port + " as the port.")
+	Alert(ctx, "The bridge now listens on "+pick.addr+". In Companion, enter "+
+		strings.TrimSuffix(pick.addr, ":"+port)+" as the Mac address, and "+port+" as the port.")
 	if noCompanion {
 		m.asking.Store(false)
 		m.changeAddress(ctx, b)
@@ -298,12 +300,12 @@ func (m *menu) changeAddress(ctx context.Context, b *app.Bridge) {
 	list, err := config.ParseList(answer)
 	switch {
 	case err != nil:
-		Alert("Nothing was changed: " + err.Error())
+		Alert(ctx, "Nothing was changed: "+err.Error())
 	case len(list) == 0:
-		Alert("Nothing was changed: enter at least one address.")
+		Alert(ctx, "Nothing was changed: enter at least one address.")
 	default:
 		if err := b.Store.Update(func(c *config.Config) { c.Allow = list }); err != nil {
-			Alert("Nothing was changed: " + err.Error())
+			Alert(ctx, "Nothing was changed: "+err.Error())
 			return
 		}
 		slog.Info("Companion address changed from the menu", "allow", list)

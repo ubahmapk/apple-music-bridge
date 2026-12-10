@@ -118,7 +118,7 @@ func ParseList(s string) ([]string, error) {
 // Load reads the file. A missing file gives the defaults; a bad one is an error.
 func Load(path string) (Config, error) {
 	c := Default()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // the settings path is chosen by the person running the program
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}
@@ -157,7 +157,7 @@ func Save(path string, c Config) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }() // gone already after a successful rename
 	_, werr := tmp.Write(data)
 	if err := errors.Join(tmp.Chmod(0o600), werr, tmp.Close()); err != nil {
 		return err
@@ -248,11 +248,11 @@ func (s *Store) Watch(ctx context.Context, report func(error)) error {
 		return err
 	}
 	if err := w.Add(filepath.Dir(s.path)); err != nil {
-		w.Close()
+		_ = w.Close()
 		return err
 	}
 	go func() {
-		defer w.Close()
+		defer func() { _ = w.Close() }()
 		for {
 			select {
 			case <-ctx.Done():

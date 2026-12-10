@@ -26,6 +26,14 @@ const chooseScript = `on run argv
 	return item 1 of picked
 end run`
 
+// updateScript tells the owner what the update check found and offers the
+// release page. It returns the button chosen.
+const updateScript = `on run argv
+	activate
+	display dialog (item 1 of argv) with title "Apple Music Bridge" buttons {"Close", "Open release page"} default button "Close"
+	return button returned of result
+end run`
+
 // confirmScript asks before anything is exposed. Cancel is the default.
 const confirmScript = `on run argv
 	activate

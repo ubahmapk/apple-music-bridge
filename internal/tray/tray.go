@@ -4,6 +4,7 @@ package tray
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/ubahmapk/apple-music-bridge/internal/app"
 	"github.com/ubahmapk/apple-music-bridge/internal/config"
 	"github.com/ubahmapk/apple-music-bridge/internal/login"
+	"github.com/ubahmapk/apple-music-bridge/internal/update"
 )
 
 // Alert shows a message even when there is no menu, so a failed start is never
@@ -52,8 +54,10 @@ func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 }
 
 type menu struct {
-	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, quit *systray.MenuItem
+	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, update, quit *systray.MenuItem
 
+	// version is this build, as shown in the menu and compared by the update check.
+	version string
 	// bundle is the app folder, or empty when not running from the app.
 	bundle  string
 	problem bool
@@ -61,7 +65,7 @@ type menu struct {
 }
 
 func newMenu(version string) *menu {
-	m := &menu{}
+	m := &menu{version: version}
 	systray.SetTemplateIcon(icon(false), icon(false))
 	systray.SetTooltip("Apple Music Bridge")
 	info := func(title string) *systray.MenuItem {
@@ -95,6 +99,7 @@ func newMenu(version string) *menu {
 	m.doctor = systray.AddMenuItem("Check setup", "")
 	m.openLog = systray.AddMenuItem("Open log", "")
 	systray.AddSeparator()
+	m.update = systray.AddMenuItem("Check for update…", "Asks GitHub for the latest release. Nothing is sent about this Mac.")
 	info("Version " + version)
 	m.quit = systray.AddMenuItem("Quit", "")
 	return m
@@ -177,12 +182,40 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 			if err := exec.Command("/usr/bin/open", logPath).Start(); err != nil {
 				slog.Error("could not open the log", "err", err)
 			}
+		case <-m.update.ClickedCh:
+			go m.checkUpdate(ctx)
 		case <-m.quit.ClickedCh:
 			slog.Info("quit chosen from the menu")
 			quit()
 			return
 		}
 		m.refresh(b)
+	}
+}
+
+// checkUpdate asks GitHub for the latest release, only because the owner chose
+// to, and tells them the result. It never downloads or installs anything.
+func (m *menu) checkUpdate(ctx context.Context) {
+	if !m.asking.CompareAndSwap(false, true) {
+		return
+	}
+	defer m.asking.Store(false)
+
+	r, err := update.Check(ctx, http.DefaultClient, update.API, m.version)
+	if err != nil {
+		slog.Warn("update check failed", "err", err)
+		Alert("Could not check for updates: " + err.Error())
+		return
+	}
+	slog.Info("update check", "current", r.Current, "latest", r.Latest, "newer", r.Newer)
+	if !r.Offer() {
+		Alert(r.Message())
+		return
+	}
+	if out, err := runScript(ctx, app.Osascript, updateScript, r.Message()); err == nil && out == "Open release page" {
+		if err := exec.Command("/usr/bin/open", r.URL).Start(); err != nil {
+			slog.Error("could not open the release page", "err", err)
+		}
 	}
 }
 

@@ -57,7 +57,7 @@ update…** (and then **Install update**), with the client name
   with an ed25519 key. The public key is the `publicKeys` constant in
   `internal/update/trust.go` (a comma separated hex list, so a key can be
   replaced: ship a release that lists both). With no key the bridge refuses to
-  install, which is how every build behaves until the key is made. The app stays
+  install. The first release key was made on 2026-12-10. The app stays
   ad-hoc signed; the signature is what makes an update trusted.
 - **The key never goes to GitHub.** It lives in 1Password, and the owner signs
   each release on their own Mac. Making it (once): run

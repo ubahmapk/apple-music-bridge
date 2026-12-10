@@ -69,12 +69,23 @@ func TestBuiltInKeysAreWellFormed(t *testing.T) {
 	}
 }
 
-func TestThisBuildHasNoKeyYet(t *testing.T) {
-	if _, err := NewInstaller(); err == nil {
-		// Once the project's key is built in, delete this test and cover the real key
-		// in release checks instead.
-		t.Log("a key is built in")
-	} else if !errors.Is(err, ErrNoKeys) {
-		t.Errorf("unexpected error: %v", err)
+// The release key is built in, so this build can install updates. Removing the
+// key by mistake would silently turn self-update off.
+func TestThisBuildHasTheReleaseKey(t *testing.T) {
+	keys, err := TrustedKeys()
+	if err != nil || len(keys) == 0 {
+		t.Fatalf("TrustedKeys = %d keys, %v", len(keys), err)
+	}
+	if _, err := NewInstaller(); err != nil {
+		t.Errorf("NewInstaller: %v", err)
+	}
+}
+
+func TestNoKeysMeansNoInstalls(t *testing.T) {
+	old := publicKeys
+	t.Cleanup(func() { publicKeys = old })
+	publicKeys = ""
+	if _, err := NewInstaller(); !errors.Is(err, ErrNoKeys) {
+		t.Errorf("err = %v, want ErrNoKeys", err)
 	}
 }

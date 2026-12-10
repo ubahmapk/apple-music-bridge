@@ -1,0 +1,46 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose     # HTTP response bodies get closed
+    - contextcheck  # context is passed down, not replaced with Background
+    - copyloopvar   # flags the old `i := i` copies
+    - errorlint     # %w, errors.Is / errors.As instead of == and type asserts
+    - gosec         # security anti-patterns, including G115 integer overflow
+    - nilerr        # returns nil after checking err != nil
+    - noctx         # HTTP requests built without a context
+    - nolintlint    # every //nolint names a linter and gives a reason
+    - revive        # Effective Go and CodeReviewComments style rules
+  settings:
+    errcheck:
+      check-type-assertions: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+    gosec:
+      # G204 (subprocess with variable) fires on the osascript runners. They take
+      # the binary from New(...) so tests can fake it. Suppress at the call site
+      # with //nolint:gosec // reason, not here.
+      excludes: []
+  exclusions:
+    rules:
+      # Tests write fake osascript scripts and temp files with loose modes.
+      - path: '_test\.go'
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ubahmapk/apple-music-bridge

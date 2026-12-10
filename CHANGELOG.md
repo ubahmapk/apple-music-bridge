@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+<!--
+Add a line under [Unreleased] with each change a user would notice, in plain
+words, under Added, Changed, Deprecated, Removed, Fixed or Security. When a
+release is tagged, rename [Unreleased] to the version and date (YYYY-MM-DD), add
+a new empty [Unreleased] above it, and add the link references at the bottom,
+for example:
+[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ubahmapk/apple-music-bridge/releases/tag/v0.2.0
+-->
+
+## [Unreleased]
+
+Nothing has been released yet. The first release will be 0.2.0 and will contain
+the following.
+
+### Added
+
+- A menu bar app that lets Bitfocus Companion control the Music app on a Mac and
+  see what it is playing.
+- Commands: play, pause, play or pause, next, previous, set the volume, mute and
+  unmute, jump to a time in the song, open Music, and clear (stop and unload the
+  track).
+- Play a playlist, and play one song by its id, optionally stopping after it.
+  Lists of playlists and a song search.
+- Live player state (playing, paused or stopped, track, playlist, volume, muted,
+  position) sent to Companion as it changes.
+- Every command answers `ok` only after the bridge has seen Music do it, and
+  otherwise says why. With nothing loaded, a command fails in about a second.
+- Mute works by setting the volume to 0 and remembering the level, because
+  Music's own mute setting does not work.
+- Access control: only the addresses in the allow list and this Mac can use it,
+  browser-style requests are refused, remote control can be switched off, and
+  extra host names can be allowed in the settings file.
+- Choose the one network address of this Mac to listen on, from the menu or the
+  command line, with a confirmation before it is exposed.
+- Start at login, from the menu.
+- Menu items for the Companion address, the network address, a setup check and the
+  log.
+- The version in the menu, and **Check for update…**, which asks GitHub for the
+  latest release only when chosen and sends nothing about the Mac.
+- `GET /v1/info` reports the version, the API version and the optional features
+  (`play_track_once`, `clear`, `mute`), so a client can tell an older bridge.
+
+[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/commits/main

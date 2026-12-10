@@ -176,6 +176,12 @@ For commands (these change what Music is playing):
 Install and start at login, signing and notarising, universal (Intel) build, and
 testing of sleep, screen lock, Music closed and a denied permission prompt.
 
+## Changelog
+
+Notable changes are listed in [CHANGELOG.md](CHANGELOG.md), which follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add a line under
+**Unreleased** with each change a user would notice.
+
 ## License
 
 MIT.

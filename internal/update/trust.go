@@ -47,7 +47,7 @@ func message(version string, digest [sha256.Size]byte) []byte {
 	return []byte("apple-music-bridge release\n" + version + "\n" + hex.EncodeToString(digest[:]) + "\n")
 }
 
-// Sign signs a release. The release workflow calls it; the program itself never
+// Sign signs a release. The owner's signing script calls it; the program itself never
 // holds a private key.
 func Sign(key ed25519.PrivateKey, version string, digest [sha256.Size]byte) []byte {
 	return ed25519.Sign(key, message(version, digest))

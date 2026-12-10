@@ -1,5 +1,5 @@
 // Command release-sign makes and uses the key that signs releases of the
-// bridge. The release workflow runs it; the bridge itself only holds the public
+// bridge. The owner runs it on their own Mac (scripts/sign-release.sh); the bridge itself only holds the public
 // half.
 //
 //	release-sign keygen                 print a new key pair
@@ -102,7 +102,7 @@ func sign(zipPath, version, secret string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(zipPath) //nolint:gosec // the release workflow names the file it just built
+	data, err := os.ReadFile(zipPath) //nolint:gosec // the signing script names the file it just downloaded
 	if err != nil {
 		return err
 	}

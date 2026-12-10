@@ -57,8 +57,9 @@ Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
   telemetry.
 - **The update trust path.** `publicKeys` in `internal/update/trust.go`, the
   signed message (version and file hash), the unpack rules, and the watchdog's
-  path checks. The signing key stays in the `release-signing` environment and is
-  never printed or passed as an argument. The first key: add its public half to
+  path checks. The signing key stays in 1Password, never in GitHub, and is
+  never printed or passed as an argument; releases are signed on the owner's Mac
+  with `scripts/sign-release.sh`. The first key: add its public half to
   `publicKeys` in the same commit as the release that is meant to be
   installable; a bridge built before the key exists can never self-update and
   needs one manual install.

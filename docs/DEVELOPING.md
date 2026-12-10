@@ -59,15 +59,24 @@ update…** (and then **Install update**), with the client name
   replaced: ship a release that lists both). With no key the bridge refuses to
   install, which is how every build behaves until the key is made. The app stays
   ad-hoc signed; the signature is what makes an update trusted.
-- **Making the key** (once, by the owner): `go run ./cmd/release-sign keygen`
-  prints the secret and the public half. Put the public half in `publicKeys`,
-  add the secret as the `UPDATE_SIGNING_KEY` secret of the `release-signing`
-  environment (with a required reviewer), and keep a copy in a password
-  manager. Losing it means shipping one release by hand with a new key.
-- **Releasing.** The `sign` job runs on plain tags only, after the reviewer
-  approves, and fails if the key is not in the tagged bridge. Tags with a suffix
-  such as `v0.3.0-rc.1` become pre-releases with no signature, so nobody is
-  offered them.
+- **The key never goes to GitHub.** It lives in 1Password, and the owner signs
+  each release on their own Mac. Making it (once): run
+  `go run ./cmd/release-sign keygen` in a terminal, create a 1Password item
+  named "Apple Music Bridge release key" in the Private vault with the secret in
+  a field `seed` and the public key in a field `public`, then clear the terminal.
+  Put the public key in `publicKeys` in `internal/update/trust.go`, in the
+  commit of the first release that should be installable. `scripts/sign.env`
+  holds only a pointer to the field (change it if the vault or item differs).
+  Losing the key means shipping one release by hand with a new key.
+- **Signing a release.** After the Release workflow has made the draft, check
+  out the tag and run `scripts/sign-release.sh v0.2.0`. It downloads the zip the
+  workflow built, checks the checksum, builds `release-sign` from the tagged
+  source, checks the key is the one built into that release, signs through
+  `op run` (Touch ID), and uploads the `.sig` to the draft. Then read the draft
+  and publish. Tags with a suffix such as `v0.3.0-rc.1` become pre-releases and
+  are never signed, so nobody is offered them. Unverified: that `gh` can read
+  and upload to a *draft* by tag; if it cannot, attach the `.sig` in the draft's
+  edit page on github.com.
 - **Install steps.** Download and check the signature, unpack safely (one
   top-level app, no links, size caps), check the bundle id and version and
   `codesign --verify`, then swap the app with `renamex_np(RENAME_SWAP)` so the
@@ -115,8 +124,10 @@ Run the app, then work through the menu bar icon:
    and makes a **draft** GitHub release with `Apple-Music-Bridge-<version>-arm64.zip`,
    its `.sha256`, and the changelog section as the notes. It stops if the
    changelog has no section for the version.
-5. Read the draft, then publish it. To try the build first, use **Run workflow**
-   on a branch: it keeps the zip as a build artifact and releases nothing.
+5. Sign it (see "Self-update", `scripts/sign-release.sh`), read the draft, then
+   publish it. Without the `.sig` installed bridges are not offered the update.
+   To try the build first, use **Run workflow** on a branch: it keeps the zip as
+   a build artifact and releases nothing.
 
 ## Decisions and later work
 

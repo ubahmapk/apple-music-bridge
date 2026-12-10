@@ -1,14 +1,15 @@
 name: Release
 
-# Pushing a tag such as v0.2.0 builds the app, signs the zip so installed
-# bridges will accept it as an update, and creates a DRAFT release with the zip
-# and its signature attached. Read the draft, then publish it by hand.
+# Pushing a tag such as v0.2.0 builds the app and creates a DRAFT release with
+# the zip and its checksum attached. Read the draft, then publish it by hand.
 #
-# The signing key lives only in the "release-signing" environment (a secret
-# named UPDATE_SIGNING_KEY, with a required reviewer), and only the sign job can
-# read it. Only plain tags such as v0.2.0 are signed; a tag with a suffix (for
-# example v0.3.0-rc.1) is built and released as a pre-release with no signature,
-# so installed bridges never offer it.
+# The draft has no update signature. Installed bridges only offer an update that
+# carries one, so the owner signs the zip on their own Mac, with the release key
+# kept in 1Password, and uploads the .sig to the draft before publishing. The
+# key is never in GitHub. See "Releasing" in docs/DEVELOPING.md.
+#
+# A tag with a suffix (for example v0.3.0-rc.1) becomes a pre-release, which is
+# never signed, so installed bridges never offer it.
 # "Run workflow" on a branch builds the same zip and keeps it as a build
 # artifact only; nothing is released.
 on:
@@ -66,53 +67,10 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
 
-  sign:
-    name: Sign the zip
-    needs: build
-    # Only plain tags are signed. The environment holds the key and asks the
-    # owner to approve before the job starts.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release-signing
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: apple-music-bridge-arm64
-          path: dist
-      - name: Sign
-        env:
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          go build -o "$RUNNER_TEMP/release-sign" ./cmd/release-sign
-          # Stop if the bridge in this tag does not trust this key; the update
-          # could never be installed.
-          "$RUNNER_TEMP/release-sign" check-key
-          version="${TAG#v}"
-          zip="dist/Apple-Music-Bridge-${version}-arm64.zip"
-          "$RUNNER_TEMP/release-sign" sign "$zip" "$version"
-          test -s "$zip.sig"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: apple-music-bridge-signature
-          path: dist/*.sig
-          if-no-files-found: error
-
   release:
     name: Create the draft release
-    needs: [build, sign]
-    # A suffixed tag skips the sign job on purpose, so do not wait for it.
-    if: >-
-      ${{ always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'success'
-      && (needs.sign.result == 'success' || (needs.sign.result == 'skipped' && contains(github.ref_name, '-'))) }}
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -125,11 +83,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: apple-music-bridge-arm64
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: needs.sign.result == 'success'
-        with:
-          name: apple-music-bridge-signature
           path: dist
       - name: Take the release notes from the changelog
         env:
@@ -153,7 +106,6 @@ jobs:
         run: |
           flags=""
           case "$TAG" in *-*) flags="--prerelease" ;; esac
-          shopt -s nullglob  # a pre-release has no .sig, so its pattern matches nothing
           # shellcheck disable=SC2086 # $flags is empty or one fixed word
-          gh release create "$TAG" dist/*.zip dist/*.sha256 dist/*.sig \
+          gh release create "$TAG" dist/*.zip dist/*.sha256 \
             --draft --verify-tag --title "$TAG" --notes-file notes.md $flags

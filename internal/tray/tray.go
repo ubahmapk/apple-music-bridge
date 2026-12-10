@@ -27,13 +27,13 @@ func Alert(message string) {
 
 // Run shows the menu until Quit, ctx ending, or the server stopping. It must be
 // called from the main goroutine.
-func Run(ctx context.Context, b *app.Bridge, logPath string) error {
+func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var serveErr atomic.Value
 
 	systray.Run(func() {
-		m := newMenu()
+		m := newMenu(version)
 		go func() {
 			select {
 			case <-ctx.Done():
@@ -60,7 +60,7 @@ type menu struct {
 	asking  atomic.Bool
 }
 
-func newMenu() *menu {
+func newMenu(version string) *menu {
 	m := &menu{}
 	systray.SetTemplateIcon(icon(false), icon(false))
 	systray.SetTooltip("Apple Music Bridge")
@@ -94,6 +94,8 @@ func newMenu() *menu {
 	}
 	m.doctor = systray.AddMenuItem("Check setup", "")
 	m.openLog = systray.AddMenuItem("Open log", "")
+	systray.AddSeparator()
+	info("Version " + version)
 	m.quit = systray.AddMenuItem("Quit", "")
 	return m
 }

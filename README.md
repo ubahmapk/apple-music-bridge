@@ -148,8 +148,8 @@ Run the app, then work through the menu bar icon (a pair of notes):
 3. **Change Companion address…** opens a dialog in front. Cancel changes nothing;
    `0.0.0.0` is refused; a valid address appears in the menu.
 4. **Check setup** reports each check. **Open log** and **Copy bridge address** work.
-   The greyed line above Quit reads **Version** and the build (`dev` for a plain
-   `go build`); `apple-music-bridge --version` and `GET /v1/info` give the same.
+   The greyed line above Quit reads **Version** and the build (`0.2.0+abc1234` from
+   `scripts/bundle.sh`, plain `0.2.0` from a `go build`); `apple-music-bridge --version` and `GET /v1/info` give the same.
    **Check for update…** answers with a dialog: no release yet, up to date, or a
    newer version with an **Open release page** button.
 5. **Network address…** lists **This Mac only** and this Mac's addresses. Cancel

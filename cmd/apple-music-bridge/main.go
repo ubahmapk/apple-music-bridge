@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -22,7 +24,24 @@ import (
 	"github.com/ubahmapk/apple-music-bridge/internal/tray"
 )
 
-var version = "dev"
+//go:embed VERSION
+var baseVersion string
+
+// build is set by scripts/bundle.sh to the commit, so a build between releases
+// reads 0.2.0+abc1234, which is still a valid semantic version.
+var build string
+
+// versionWith joins the release number and the commit, if there is one.
+func versionWith(base, build string) string {
+	v := strings.TrimSpace(base)
+	if build != "" {
+		v += "+" + build
+	}
+	return v
+}
+
+// version is the release number from the VERSION file, plus the commit if known.
+var version = versionWith(baseVersion, build)
 
 func printJSON(v any) error {
 	enc := json.NewEncoder(os.Stdout)

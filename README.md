@@ -24,9 +24,15 @@ Not affiliated with or endorsed by Apple. Released under the MIT license.
 1. Download the zip from the [Releases page](https://github.com/ubahmapk/apple-music-bridge/releases)
    and open it. You get **Apple Music Bridge.app**.
 2. Move the app to the Applications folder and open it.
-3. The app is not signed or notarised by Apple, so macOS may refuse to open it the first time.
-   In **System Settings, Privacy & Security**, scroll down to the message about
-   Apple Music Bridge and choose **Open Anyway**.
+3. The app is not signed or notarised by Apple, so macOS refuses to open it the
+   first time. The warning offers only **Move to Trash** and **Done**: choose
+   **Done**, not Move to Trash. Then open **System Settings, Privacy & Security**,
+   scroll down to the message about Apple Music Bridge, choose **Open Anyway**,
+   and confirm with your password or Touch ID.
+   If there is no such message, run this in Terminal instead. It removes the
+   "downloaded from the internet" mark from this one app, and then you can open it:
+
+       xattr -dr com.apple.quarantine "/Applications/Apple Music Bridge.app"
 4. A music note appears in the menu bar. There is no window and no Dock icon.
 5. macOS asks whether Apple Music Bridge may control Music. Choose **OK**. If you
    chose Don't Allow, turn it on in **System Settings, Privacy & Security,
@@ -97,6 +103,7 @@ last good settings stay in force, and the menu says so.
 |---|---|---|
 | Companion cannot connect | The bridge is not running, or is on this Mac only | Check the menu bar for the music note. Under **Network address…**, choose the Mac's network address. |
 | Companion cannot connect; the menu shows an address in **Last refused** | Companion's address is not on the list | **Change Companion address…** and add that address. |
+| Companion cannot connect and the bridge's reply says "unexpected Host header" | Companion reaches the Mac by a name that is not its IP address or `.local` name, for example `host.docker.internal` when Companion runs in Docker | Add that name to `hosts` in the settings file, and enter the same name in the module. |
 | The status in Companion says Music is not running | Music is closed | Open Music, or use the module's Open Music action. |
 | The status says remote control is switched off | **Allow remote control** is unticked | Tick it in the menu. |
 | Buttons fail with a permission message | macOS has not allowed the bridge to control Music | **System Settings, Privacy & Security, Automation**: turn on Music under Apple Music Bridge. |

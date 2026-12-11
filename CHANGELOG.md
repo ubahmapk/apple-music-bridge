@@ -17,6 +17,13 @@ for example:
 
 ## [Unreleased]
 
+### Changed
+
+- The install steps in the README now say what the macOS warning really looks
+  like (choose **Done**, then **Open Anyway**), give a Terminal fallback, and the
+  troubleshooting table covers a Companion that reaches the Mac by a name such
+  as `host.docker.internal`.
+
 ## [0.2.1] - 2026-12-11
 
 This is the first release that a bridge on 0.2.0 can offer through **Check for

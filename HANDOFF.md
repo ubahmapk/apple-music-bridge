@@ -25,7 +25,8 @@ changes:
 | `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
 | `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
 
-Both are MIT licensed. Both were released at 0.2.0 on 2026-12-10/11.
+Both are MIT licensed. The bridge is released at 0.2.1 and the module at 0.2.0
+(2026-12-10/11).
 
 ## Decisions, and why
 
@@ -35,7 +36,7 @@ Both are MIT licensed. Both were released at 0.2.0 on 2026-12-10/11.
 | Apple silicon only; no Intel or universal build | The owner decided: no Intel build is needed. | The owner asks |
 | Delivered as a zip on a GitHub release | Simplest thing that works for a handful of Macs | Self-update is built |
 | **Check for update…** can install, but only from the menu, only after a second confirmation, and only a zip whose ed25519 signature matches a key compiled into the bridge. Companion cannot trigger it. | The owner wanted the update on each Mac to be one click; remote start is a later phase | The owner starts that phase |
-| The app stays ad-hoc signed; the update signature is the trust | A rebuild with the same bundle id kept the Music permission on the owner's Mac (2026-12-10), so no certificate is needed | The permission is lost on an update |
+| The app stays ad-hoc signed; the update signature is the trust | A rebuild with the same bundle id kept the Music permission on the owner's Mac (2026-12-10), and so did a real in-place update from 0.2.0 to 0.2.1 (2026-12-11), so no certificate is needed | The permission is lost on an update |
 | The bridge is a Go program that runs its own script, not a wrapper around `amp` (helmedeiros/amp v0.12.1) | A 2026-12 review found that `amp` copies a playlist into its own "amp queue" playlist, so the caller cannot tell which playlist is playing. It falls back to a fuzzy song search and reports success. A hung `amp` leaves its `osascript` running. It cannot play one exact song. | Never, unless those are fixed |
 | No Bitfocus Listener agent | The original design used it. Listener only sends commands one way, so Companion could not get state back. HTTP with SSE replaced it. | Never |
 | Mute is held by the bridge: volume 0 plus a remembered level (30 if none is remembered) | Music's own mute property does not work | Music's mute is shown to work |
@@ -99,24 +100,44 @@ names the linter and gives a reason.
 Changelog: every change a user would notice gets a line under `[Unreleased]` in
 the same pull request (`CLAUDE.md`).
 
+## Verified on a real Mac
+
+What was seen on the owner's Mac, so the next person does not repeat it or
+overstate it.
+
+- **A real self-update, 2026-12-11.** From the menu, **Check for update…** found
+  0.2.1, **Install update** and its confirmation swapped the app in
+  /Applications, and the new bridge came back by itself. The log shows the swap,
+  `update finished` and `updated`, the update marker reads `healthy`, no rollback
+  ran, and no staging folder was left behind. macOS App Management allowed the
+  swap, and the Music permission survived it (`/v1/info` answered and the state
+  stream reported `control: true`). The update went from 0.2.0 to 0.2.1, both
+  ad-hoc signed with the same bundle id.
+- **Installing the real 0.2.0 zip, 2026-12-10.** Downloaded, dragged into
+  /Applications, opened. macOS showed the warning with only **Done** and **Move
+  to Trash**; choosing **Done** and then **Open Anyway** in Privacy & Security
+  worked. **Check setup** passed.
+- **The signed release.** The 0.2.1 zip's signature was checked against the key
+  built into the bridge with an independent program, and a wrong version, the
+  0.2.0 signature and a wrong key were each rejected.
+
 ## Not verified
 
 Say so in your own reports if you still have not checked these.
 
-- **A real self-update.** Nothing has swapped a real app in /Applications yet:
-  whether macOS App Management lets the app replace its own bundle (the code
-  assumes it maps to a clear error and rolls back), and whether the Music
-  permission survives an in-place update, are untested. (A copy of the 0.2.0
-  release dragged into /Applications on the owner's Mac did keep the permission,
-  but that is not an update.) 0.2.1 exists to be the first real test.
-  The health check proves the bridge is listening, not that it can control
-  Music, so a lost permission would not roll back.
-- **The menu, by hand.** The checklist in `docs/DEVELOPING.md` has not been run
-  end to end on a real Mac since the lint pull request touched `internal/tray`
-  (Copy bridge address, Open log, the dialogs).
-- **Installing from a real downloaded zip, on a Mac that has never run the app.**
-  The 0.2.0 zip was installed on the owner's Mac (2026-12-10) and the Open Anyway
-  steps worked, but that Mac had run earlier builds.
+- **A first install on a Mac that has never run the bridge.** The owner's Mac had
+  run earlier builds, so the macOS Music permission prompt did not appear, and
+  that prompt (README step 5) has not been seen with the release build. The same
+  goes for an update on such a Mac.
+- **A failed or rolled-back update on a real Mac.** Only the success path has run
+  for real. The rollback paths are covered by tests. The health check proves the
+  bridge is listening, not that it can control Music, so a lost permission would
+  not roll back.
+- **The menu, by hand.** The checklist in `docs/DEVELOPING.md` has been run only
+  in part: **Check for update…**, **Install update**, **Check setup** and the
+  version line were used. Copy bridge address, Open log, Network address…, Change
+  Companion address… and the other dialogs have not been run since the lint pull
+  request touched `internal/tray`.
 - **Companion 5.0.2 button presses.** On 2026-12-11 the module's 0.2.0 package
   installed on Companion 5.0.2 in Docker and the connection read live state, and
   every bridge command was checked over HTTP. Actions and feedbacks pressed from

@@ -10,9 +10,11 @@ Needs macOS, Go and the Xcode command line tools (the menu bar library uses cgo)
 
 `scripts/bundle.sh` builds for this Mac's architecture only and signs ad hoc, so
 macOS may ask for permission to control Music again after each rebuild. The
-version is `cmd/apple-music-bridge/VERSION` (a semantic version); the script adds
-the short commit as build metadata, for example `0.2.0+abc1234`. A plain
-`go build` shows `0.2.0`.
+version is `cmd/apple-music-bridge/VERSION` (a plain `major.minor.patch`), and
+that is what the menu, `/v1/info` and the update check show. The script also
+stamps the short commit into the build, for example `abc1234` or `abc1234.dirty`,
+and the bridge writes it to its log at startup (`starting version=0.2.1
+build=abc1234`). A plain `go build` has no commit and logs `build=unknown`.
 
 Without the menu bar icon, in a terminal:
 

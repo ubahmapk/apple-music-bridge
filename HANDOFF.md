@@ -25,7 +25,7 @@ changes:
 | `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
 | `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
 
-Both are MIT licensed. Both are at 0.2.0, with no tags or releases yet.
+Both are MIT licensed. Both were released at 0.2.0 on 2026-12-10/11.
 
 ## Decisions, and why
 
@@ -106,26 +106,28 @@ Say so in your own reports if you still have not checked these.
 - **A real self-update.** Nothing has swapped a real app in /Applications yet:
   whether macOS App Management lets the app replace its own bundle (the code
   assumes it maps to a clear error and rolls back), and whether the Music
-  permission survives an in-place update, are untested. The health check proves
-  the bridge is listening, not that it can control Music, so a lost permission
-  would not roll back.
+  permission survives an in-place update, are untested. (A copy of the 0.2.0
+  release dragged into /Applications on the owner's Mac did keep the permission,
+  but that is not an update.) 0.2.1 exists to be the first real test.
+  The health check proves the bridge is listening, not that it can control
+  Music, so a lost permission would not roll back.
 - **The menu, by hand.** The checklist in `docs/DEVELOPING.md` has not been run
   end to end on a real Mac since the lint pull request touched `internal/tray`
   (Copy bridge address, Open log, the dialogs).
-- **Installing from a real downloaded zip**, and the macOS Open Anyway steps in
-  the README, on a Mac that has never run the app.
-- **Companion 5.0.2.** The module was tried against Companion 5.1.4 in Docker.
+- **Installing from a real downloaded zip, on a Mac that has never run the app.**
+  The 0.2.0 zip was installed on the owner's Mac (2026-12-10) and the Open Anyway
+  steps worked, but that Mac had run earlier builds.
+- **Companion 5.0.2 button presses.** On 2026-12-11 the module's 0.2.0 package
+  installed on Companion 5.0.2 in Docker and the connection read live state, and
+  every bridge command was checked over HTTP. Actions and feedbacks pressed from
+  Companion buttons were not. From Docker the bridge needs
+  `hosts = ['host.docker.internal']` in its settings.
 - **Start at login file modes.** The launch agent file is written at 0o755/0o644
   with a `nolint:gosec` and a reason. Whether launchd accepts tighter modes was
   not tested, so they were left alone.
 
 ## Open items, none started
 
-- Cut the 0.2.0 release by following "Releasing" in `docs/DEVELOPING.md`: the tag
-  starts `.github/workflows/release.yml`, which builds the zip and makes a draft
-  release. Then test the install steps from the real download. The release
-  workflow has not run on a real tag yet; its "Run workflow" button is the way to
-  try it first.
 - Some indirect Go modules have newer versions and were not bumped
   (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
   brought to v0.51.0. Run `govulncheck` before any bump.

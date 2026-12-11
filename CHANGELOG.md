@@ -17,6 +17,14 @@ for example:
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
+### Changed
+
+- This release has no change in how the bridge works. It is the first one that
+  a bridge on 0.2.0 can offer through **Check for update…**, so it is also the
+  first real test of installing an update from the menu.
+
 ## [0.2.0] - 2026-12-10
 
 The first release.
@@ -55,5 +63,6 @@ The first release.
 - `GET /v1/info` reports the version, the API version and the optional features
   (`play_track_once`, `clear`, `mute`), so a client can tell an older bridge.
 
-[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ubahmapk/apple-music-bridge/releases/tag/v0.2.0

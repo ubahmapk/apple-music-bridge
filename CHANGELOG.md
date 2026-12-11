@@ -19,11 +19,14 @@ for example:
 
 ## [0.2.1] - 2026-12-11
 
+This is the first release that a bridge on 0.2.0 can offer through **Check for
+update…**.
+
 ### Changed
 
-- This release has no change in how the bridge works. It is the first one that
-  a bridge on 0.2.0 can offer through **Check for update…**, so it is also the
-  first real test of installing an update from the menu.
+- The version in the menu, in `GET /v1/info` and in the update messages is now
+  just the release number, for example `0.2.1`. It no longer has a commit code
+  added after it. The commit is still written to the log when the bridge starts.
 
 ## [0.2.0] - 2026-12-10
 

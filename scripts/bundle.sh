@@ -6,7 +6,6 @@ cd "$(dirname "$0")/.."
 base=$(tr -d '[:space:]' <cmd/apple-music-bridge/VERSION)
 build=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then build="$build.dirty"; fi
-version="$base+$build"
 app="dist/Apple Music Bridge.app"
 
 rm -rf "$app"
@@ -33,4 +32,4 @@ EOF
 
 sed -i '' "s/BASEVERSION/$base/g" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-echo "built $app ($version)"
+echo "built $app ($base, build $build)"

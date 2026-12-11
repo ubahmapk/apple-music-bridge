@@ -17,6 +17,12 @@ for example:
 
 ## [Unreleased]
 
+### Changed
+
+- The version in the menu, in `GET /v1/info` and in the update messages is now
+  just the release number, for example `0.2.1`. It no longer has a commit code
+  added after it. The commit is still written to the log when the bridge starts.
+
 ## [0.2.0] - 2026-12-10
 
 The first release.

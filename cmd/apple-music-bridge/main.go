@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -31,21 +32,13 @@ import (
 //go:embed VERSION
 var baseVersion string
 
-// build is set by scripts/bundle.sh to the commit, so a build between releases
-// reads 0.2.0+abc1234, which is still a valid semantic version.
+// build is set by scripts/bundle.sh to the commit. It goes in the log at startup
+// and nowhere else: what the menu, the API and the update check show is the plain
+// release number.
 var build string
 
-// versionWith joins the release number and the commit, if there is one.
-func versionWith(base, build string) string {
-	v := strings.TrimSpace(base)
-	if build != "" {
-		v += "+" + build
-	}
-	return v
-}
-
-// version is the release number from the VERSION file, plus the commit if known.
-var version = versionWith(baseVersion, build)
+// version is the release number from the VERSION file, for example 0.2.1.
+var version = strings.TrimSpace(baseVersion)
 
 func printJSON(v any) error {
 	enc := json.NewEncoder(os.Stdout)
@@ -103,6 +96,7 @@ func serve(ctx context.Context, path string, noTray bool, marker, nonce string) 
 		slog.Error("could not write the update marker", "err", err)
 		return fmt.Errorf("writing the update marker: %w", err)
 	}
+	slog.Info("starting", "version", version, "build", cmp.Or(build, "unknown"))
 	b, err := app.Start(ctx, path, version)
 	if err != nil {
 		_ = update.MarkFailed(marker, nonce)

@@ -152,4 +152,17 @@ Say so in your own reports if you still have not checked these.
 - Some indirect Go modules have newer versions and were not bumped
   (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
   brought to v0.51.0. Run `govulncheck` before any bump.
-- A later phase: Companion asking a bridge to update remotely.
+- Companion asking a bridge to update remotely: issue #27.
+
+## Planned features
+
+Features are tracked in GitHub issues, not here. Each has one issue per
+repository, linked to each other, labelled `enhancement`:
+
+- [apple-music-bridge issues](https://github.com/ubahmapk/apple-music-bridge/issues?q=is%3Aissue+label%3Aenhancement)
+  (the full plan for each)
+- [companion-module-apple-music issues](https://github.com/ubahmapk/companion-module-apple-music/issues?q=is%3Aissue+label%3Aenhancement)
+  (the module half)
+
+**Being listed is not approval to build.** The owner reads the plan first and
+says go. The suggested build order is bridge issues #20 to #27, in number order.

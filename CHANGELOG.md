@@ -19,6 +19,8 @@ for example:
 
 ### Changed
 
+- **Next** now plays the song it moves to, also when Music was paused. At the end
+  of a list it reports that nothing happened, and does not start other music.
 - The install steps in the README now say what the macOS warning really looks
   like (choose **Done**, then **Open Anyway**), give a Terminal fallback, and the
   troubleshooting table covers a Companion that reaches the Mac by a name such

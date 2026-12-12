@@ -20,6 +20,11 @@ the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
 `play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
 that song and then stop, instead of carrying on through the library).
 
+`next` moves to the next song and plays it, also when Music was paused. Its `ok`
+means a different song is loaded and playing. If no song is loaded after the
+skip, for example at the end of a list, nothing is started and the answer is
+`not_confirmed`.
+
 Mute sets the volume to 0 and remembers the earlier level, because Music's own
 mute property does not work. Unmute restores that level, or 30 if none is
 remembered (for example after the bridge restarted while muted). The state's

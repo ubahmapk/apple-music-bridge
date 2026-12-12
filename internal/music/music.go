@@ -271,6 +271,11 @@ func trackID(s *State) string {
 	return s.Track.ID
 }
 
+// movedOn reports whether a song is loaded that was not loaded before.
+func movedOn(before, now *State) bool {
+	return trackID(now) != "" && trackID(now) != trackID(before)
+}
+
 // confirmed reports whether the state now matches what the command asked for.
 func confirmed(c Command, before, now *State) bool {
 	switch c.Name {
@@ -282,8 +287,8 @@ func confirmed(c Command, before, now *State) bool {
 		return now.State == "stopped"
 	case "toggle":
 		return before == nil || now.State != before.State
-	case "next":
-		return trackID(now) != trackID(before)
+	case "next": // a different song, and it is playing
+		return movedOn(before, now) && now.State == "playing"
 	case "previous": // may restart the same track
 		return trackID(now) != trackID(before) || (before != nil && now.Position <= before.Position)
 	case "volume":
@@ -383,8 +388,19 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 		return before, err
 	}
 	deadline := time.Now().Add(confirmWindow(c, before))
+	played := false
 	for {
 		now, err := m.status(ctx)
+		// A paused Music moves to the next song and stays paused, so start it.
+		// Only once a different song is loaded: the bridge never chooses music.
+		if err == nil && c.Name == "next" && !played && movedOn(before, now) && now.State != "playing" {
+			if _, err := m.run(ctx, transportTimeout, "play"); err != nil {
+				return now, err
+			}
+			played = true
+			deadline = time.Now().Add(confirmFor)
+			continue
+		}
 		if err == nil && confirmed(c, before, now) {
 			return now, nil
 		}

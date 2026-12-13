@@ -5,6 +5,9 @@
     "name": "Example Playlist"
   },
   "position": 12.5,
+  "repeat": "off",
+  "shuffle": false,
+  "shuffle_mode": "songs",
   "state": "paused",
   "track": {
     "album": "Example Album",

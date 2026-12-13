@@ -25,7 +25,7 @@ const examples = "../../api/examples"
 // fakeLibrary answers like Music would, with invented data.
 const fakeLibrary = `#!/bin/sh
 cat >/dev/null
-state='{"state":"paused","volume":40,"position":12.5,"track":{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album","duration":201.5},"playlist":{"id":"00000000000000B1","name":"Example Playlist"}}'
+state='{"state":"paused","volume":40,"position":12.5,"track":{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album","duration":201.5},"playlist":{"id":"00000000000000B1","name":"Example Playlist"},"shuffle":false,"shuffle_mode":"songs","repeat":"off"}'
 case "$4" in
 playlists) echo '{"ok":true,"data":[{"id":"00000000000000B1","name":"Example Playlist"},{"id":"00000000000000B2","name":"Another Playlist"}]}' ;;
 search) echo '{"ok":true,"data":[{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album"}]}' ;;

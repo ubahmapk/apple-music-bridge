@@ -17,7 +17,8 @@ refused.
 
 `open`, `play`, `pause`, `toggle`, `next`, `previous`, `clear` (stops and unloads
 the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
-`play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
+`shuffle` (`on`: true or false), `shuffle_mode` (`mode`: songs, albums or
+groupings), `repeat` (`mode`: off, one or all), `play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
 that song and then stop, instead of carrying on through the library).
 
 `next` moves to the next song and plays it, also when Music was paused. Its `ok`
@@ -33,6 +34,10 @@ rewound and the answer is `not_confirmed`.
 With no song loaded, for example after `clear`, neither command starts anything.
 Music may load a song paused; the answer is `not_confirmed`.
 
+Shuffle and repeat are settings of all of Music, not of one playlist. The state
+has `shuffle` (true or false), `shuffle_mode` and `repeat`, and leaves them out
+if Music would not say.
+
 Mute sets the volume to 0 and remembers the earlier level, because Music's own
 mute property does not work. Unmute restores that level, or 30 if none is
 remembered (for example after the bridge restarted while muted). The state's
@@ -41,9 +46,9 @@ remembered (for example after the bridge restarted while muted). The state's
 ## Features
 
 `GET /v1/info` lists optional abilities in `features`: `play_track_once`,
-`clear` and `mute`. Check there first. A bridge without `play_track_once`
-ignores the option and plays on; a bridge without `clear` or `mute` refuses
-those commands.
+`clear`, `mute`, `shuffle` and `repeat`. Check there first. A bridge without `play_track_once`
+ignores the option and plays on; a bridge without `clear` `mute`, `shuffle` or
+`repeat` refuses those commands.
 
 ## Results and errors
 

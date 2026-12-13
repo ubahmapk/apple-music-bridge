@@ -101,7 +101,8 @@ func serve(ctx context.Context, path string, noTray bool, marker, nonce string) 
 	if err != nil {
 		_ = update.MarkFailed(marker, nonce)
 		slog.Error("could not start", "err", err)
-		if !noTray {
+		// An update Companion asked for must not leave a dialog waiting here.
+		if !noTray && (marker == "" || !update.AskedRemotely(path)) {
 			tray.Alert(context.WithoutCancel(ctx), "Apple Music Bridge could not start: "+err.Error())
 		}
 		return err

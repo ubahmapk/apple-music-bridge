@@ -14,11 +14,12 @@ import (
 
 	"github.com/ubahmapk/apple-music-bridge/internal/config"
 	"github.com/ubahmapk/apple-music-bridge/internal/music"
+	"github.com/ubahmapk/apple-music-bridge/internal/update"
 )
 
 // api/examples holds one real message of each kind, for client authors to test
 // against. Run with -update after changing the wire format.
-var update = flag.Bool("update", false, "rewrite api/examples")
+var rewrite = flag.Bool("update", false, "rewrite api/examples")
 
 const examples = "../../api/examples"
 
@@ -41,7 +42,7 @@ func checkExample(t *testing.T, name string, got []byte) {
 		t.Fatalf("%s: %v: %s", name, err, got)
 	}
 	path := filepath.Join(examples, name+".json")
-	if *update {
+	if *rewrite {
 		pretty, _ := json.MarshalIndent(value, "", "  ")
 		if err := os.MkdirAll(examples, 0o755); err != nil {
 			t.Fatal(err)
@@ -113,6 +114,19 @@ func TestExampleMessages(t *testing.T) {
 	s.observe(nil, &music.Error{Code: "not_running", Message: "Music is not running"})
 	events("event-music-closed")
 
+	s.ReportUpdate(update.Status{Stage: "updated", Version: "0.3.0"})
+	_, after := s.subscribe(netip.MustParseAddr("127.0.0.1"))
+	last, err := json.Marshal(after[len(after)-1].data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkExample(t, "event-update", last)
+
+	if err := store.Update(func(c *config.Config) { c.AllowRemoteUpdate = true }); err != nil {
+		t.Fatal(err)
+	}
+	s.SetUpdater(func() (string, error) { return "0.3.0", nil })
+	reply("command-update", "POST", "/v1/command", `{"id":"4","name":"update"}`, nil)
 	reply("info", "GET", "/v1/info", "", nil)
 	reply("playlists", "GET", "/v1/playlists", "", nil)
 	reply("search", "GET", "/v1/search?q=example", "", nil)

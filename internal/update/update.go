@@ -1,6 +1,7 @@
 // Package update finds, downloads, verifies and installs newer releases of the
-// bridge. It only runs when the owner chooses it from the menu, and sends no
-// information about this Mac. An update is installed only if it carries a
+// bridge. It only runs when the owner chooses it from the menu, or when
+// Companion asks and the owner has allowed that, and sends no information about
+// this Mac. An update is installed only if it carries a
 // signature from one of the keys built into the program.
 package update
 

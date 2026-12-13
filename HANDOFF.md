@@ -35,7 +35,7 @@ Both are MIT licensed. The bridge is released at 0.2.1 and the module at 0.2.0
 | Releases are not signed with a Developer ID or notarised | The owner decided against it. The README tells people how to use Open Anyway. | The owner asks |
 | Apple silicon only; no Intel or universal build | The owner decided: no Intel build is needed. | The owner asks |
 | Delivered as a zip on a GitHub release | Simplest thing that works for a handful of Macs | Self-update is built |
-| **Check for update…** can install, but only from the menu, only after a second confirmation, and only a zip whose ed25519 signature matches a key compiled into the bridge. Companion cannot trigger it. | The owner wanted the update on each Mac to be one click; remote start is a later phase | The owner starts that phase |
+| Only a zip whose ed25519 signature matches a key compiled into the bridge is installed. From the menu it takes a second confirmation. Companion can ask too, only on a Mac where the menu's **Allow Companion to install updates** is ticked (off by default); the request carries no version or address. | The owner started the remote phase (issue #27). The link has no password, so the tick box and the signature are the limits | A password or encryption is added |
 | The app stays ad-hoc signed; the update signature is the trust | A rebuild with the same bundle id kept the Music permission on the owner's Mac (2026-12-10), and so did a real in-place update from 0.2.0 to 0.2.1 (2026-12-11), so no certificate is needed | The permission is lost on an update |
 | The bridge is a Go program that runs its own script, not a wrapper around `amp` (helmedeiros/amp v0.12.1) | A 2026-12 review found that `amp` copies a playlist into its own "amp queue" playlist, so the caller cannot tell which playlist is playing. It falls back to a fuzzy song search and reports success. A hung `amp` leaves its `osascript` running. It cannot play one exact song. | Never, unless those are fixed |
 | No Bitfocus Listener agent | The original design used it. Listener only sends commands one way, so Companion could not get state back. HTTP with SSE replaced it. | Never |
@@ -52,9 +52,9 @@ Both are MIT licensed. The bridge is released at 0.2.1 and the module at 0.2.0
   listener, debug endpoint or CORS header.
 - **The one JXA script.** Values reach it only as arguments (`argv`). Never build
   script text from a request, the config file or anything read from disk.
-- **Outbound network.** The click-only update check, and the two downloads
-  (zip and `.sig`) after **Install update** is confirmed, only from the project's
-  release URL and only over https, with the client name `apple-music-bridge`. No
+- **Outbound network.** The update check, and the two downloads (zip and
+  `.sig`), when **Install update** is confirmed or an allowed Companion sends
+  `update`, only from the project's release URL and only over https, with the client name `apple-music-bridge`. No
   telemetry.
 - **The update trust path.** `publicKeys` in `internal/update/trust.go`, the
   signed message (version and file hash), the unpack rules, and the watchdog's
@@ -78,13 +78,18 @@ Both are MIT licensed. The bridge is released at 0.2.1 and the module at 0.2.0
 ## Contract with the module
 
 - The module's actions and feedbacks depend on `/v1/info` `features`
-  (`play_track_once`, `clear`, `mute`). Add a feature name only together with the
+  (`play_track_once`, `clear`, `mute`, `shuffle`, `repeat`, `remote_update`). Add a feature name only together with the
   module change that uses it. Older bridges must keep working.
 - The module shows its own status and button texts for the error codes
   (`not_confirmed`, `not_found`, `not_running`, `permission_denied`, `timeout`,
   `busy`, `canceled`, `control_disabled`, `bad_args`, `bad_command`,
-  `script_error`, and `address_not_allowed` for a refused address). Adding or
+  `script_error`, `update_disabled`, `update_unavailable`, `update_busy`,
+  `update_pending`, `up_to_date`, `update_failed`, and `address_not_allowed` for
+  a refused address). Adding or
   renaming a code means updating the module's text and its `HELP.md` too.
+- A remote update is refused while a command is running, and commands are held
+  while it swaps and restarts. Anything added later that acts on its own, such as
+  a fade (#25) or a queue (#23), must count as a running command.
 - Companion 5.0.2 accepts only module base 2.0 to 2.1. The module pins
   `@companion-module/base` at 2.1.3 for that reason.
 
@@ -125,6 +130,8 @@ overstate it.
 
 Say so in your own reports if you still have not checked these.
 
+- **An update asked for by Companion, on a real Mac.** Covered by tests only. It
+  needs a Mac already running a release with the feature, and a newer release.
 - **A first install on a Mac that has never run the bridge.** The owner's Mac had
   run earlier builds, so the macOS Music permission prompt did not appear, and
   that prompt (README step 5) has not been seen with the release build. The same
@@ -152,7 +159,6 @@ Say so in your own reports if you still have not checked these.
 - Some indirect Go modules have newer versions and were not bumped
   (`godbus/dbus`, `spf13/pflag`, `go-md2man`, `go.yaml.in/yaml`). `x/sys` was
   brought to v0.51.0. Run `govulncheck` before any bump.
-- Companion asking a bridge to update remotely: issue #27.
 
 ## Planned features
 

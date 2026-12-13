@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -102,6 +103,28 @@ func TestWatchSeesAtomicReplace(t *testing.T) {
 				t.Fatalf("change to %s not seen", addr)
 			}
 			time.Sleep(20 * time.Millisecond)
+		}
+	}
+}
+
+// An older bridge refuses unknown keys, so the key is written only when on.
+func TestRemoteUpdateKeyIsWrittenOnlyWhenOn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, on := range []bool{false, true} {
+		c := Default()
+		c.AllowRemoteUpdate = on
+		if err := Save(path, c); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "allow_remote_update") != on {
+			t.Errorf("on=%v:\n%s", on, b)
+		}
+		if got, err := Load(path); err != nil || got.AllowRemoteUpdate != on {
+			t.Errorf("on=%v: read back %v, %v", on, got.AllowRemoteUpdate, err)
 		}
 	}
 }

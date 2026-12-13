@@ -23,6 +23,11 @@ function run(argv) {
         const p = M.currentPlaylist;
         o.playlist = { id: p.persistentID(), name: p.name() };
       } catch (e) {}
+      try {
+        o.shuffle = M.shuffleEnabled();
+        o.shuffle_mode = M.shuffleMode();
+        o.repeat = M.songRepeat();
+      } catch (e) {}
       return done(o);
     }
     case "open": M.launch(); return done(null);
@@ -38,6 +43,9 @@ function run(argv) {
       M.previousTrack();
       return done(null);
     case "volume": M.soundVolume = Number(argv[1]); return done(null);
+    case "shuffle": M.shuffleEnabled = argv[1] === "true"; return done(null);
+    case "shuffle_mode": M.shuffleMode = argv[1]; return done(null);
+    case "repeat": M.songRepeat = argv[1]; return done(null);
     case "seek": M.playerPosition = Number(argv[1]); return done(null);
     case "playlists": {
       const ids = M.userPlaylists.persistentID();

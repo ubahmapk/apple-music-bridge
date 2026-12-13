@@ -3,7 +3,9 @@
   "features": [
     "play_track_once",
     "clear",
-    "mute"
+    "mute",
+    "shuffle",
+    "repeat"
   ],
   "ok": true,
   "version": "example"

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +44,10 @@ type State struct {
 	Position float64   `json:"position"`
 	Track    *Track    `json:"track"`
 	Playlist *Playlist `json:"playlist"`
+	// Settings of all of Music. Left out if Music would not say.
+	Shuffle     *bool  `json:"shuffle,omitempty"`
+	ShuffleMode string `json:"shuffle_mode,omitempty"` // songs, albums or groupings
+	Repeat      string `json:"repeat,omitempty"`       // off, one or all
 }
 
 // Error is a failure with a stable code that Companion can show.
@@ -238,9 +243,26 @@ func scriptArgs(c Command) ([]string, error) {
 		}
 		return []string{c.Name, strconv.FormatFloat(v, 'f', -1, 64)}, nil
 	}
+	choice := func(allowed ...string) ([]string, error) {
+		v, ok := c.Args["mode"].(string)
+		if !ok || !slices.Contains(allowed, v) {
+			return bad("mode must be one of " + strings.Join(allowed, ", "))
+		}
+		return []string{c.Name, v}, nil
+	}
 	switch c.Name {
 	case "open", "play", "pause", "clear", "toggle", "next", "previous", "mute", "unmute":
 		return []string{c.Name}, nil
+	case "shuffle":
+		on, ok := c.Args["on"].(bool)
+		if !ok {
+			return bad("on must be true or false")
+		}
+		return []string{c.Name, strconv.FormatBool(on)}, nil
+	case "shuffle_mode":
+		return choice("songs", "albums", "groupings")
+	case "repeat":
+		return choice("off", "one", "all")
 	case "volume":
 		return number("level", 0, 100)
 	case "seek":
@@ -292,6 +314,12 @@ func confirmed(c Command, before, now *State) bool {
 	case "volume":
 		level, _ := c.Args["level"].(float64)
 		return math.Abs(float64(now.Volume)-level) <= 1
+	case "shuffle":
+		return now.Shuffle != nil && *now.Shuffle == c.Args["on"]
+	case "shuffle_mode":
+		return now.ShuffleMode == c.Args["mode"]
+	case "repeat":
+		return now.Repeat == c.Args["mode"]
 	case "mute":
 		return now.Volume == 0
 	case "unmute":

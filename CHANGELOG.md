@@ -17,6 +17,11 @@ for example:
 
 ## [Unreleased]
 
+### Added
+
+- Companion can turn shuffle on or off, choose what it shuffles by, set repeat,
+  and show all three.
+
 ### Changed
 
 - **Previous** now plays the song before from its beginning, instead of only

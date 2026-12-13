@@ -287,10 +287,8 @@ func confirmed(c Command, before, now *State) bool {
 		return now.State == "stopped"
 	case "toggle":
 		return before == nil || now.State != before.State
-	case "next": // a different song, and it is playing
+	case "next", "previous": // a different song, and it is playing
 		return movedOn(before, now) && now.State == "playing"
-	case "previous": // may restart the same track
-		return trackID(now) != trackID(before) || (before != nil && now.Position <= before.Position)
 	case "volume":
 		level, _ := c.Args["level"].(float64)
 		return math.Abs(float64(now.Volume)-level) <= 1
@@ -391,9 +389,10 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 	played := false
 	for {
 		now, err := m.status(ctx)
-		// A paused Music moves to the next song and stays paused, so start it.
-		// Only once a different song is loaded: the bridge never chooses music.
-		if err == nil && c.Name == "next" && !played && movedOn(before, now) && now.State != "playing" {
+		// A paused Music changes songs and stays paused, so start it.
+		// Only when a song was loaded before and a different one is now: after
+		// clear, a skip can load a song, and the bridge never chooses music.
+		if err == nil && (c.Name == "next" || c.Name == "previous") && !played && trackID(before) != "" && movedOn(before, now) && now.State != "playing" {
 			if _, err := m.run(ctx, transportTimeout, "play"); err != nil {
 				return now, err
 			}

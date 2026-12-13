@@ -25,6 +25,14 @@ means a different song is loaded and playing. If no song is loaded after the
 skip, for example at the end of a list, nothing is started and the answer is
 `not_confirmed`.
 
+`previous` plays the song before from its beginning, however far into the
+current song it was, and also when Music was paused. Its `ok` means a different
+song is loaded and playing. On the first song there is none before: that song is
+rewound and the answer is `not_confirmed`.
+
+With no song loaded, for example after `clear`, neither command starts anything.
+Music may load a song paused; the answer is `not_confirmed`.
+
 Mute sets the volume to 0 and remembers the earlier level, because Music's own
 mute property does not work. Unmute restores that level, or 30 if none is
 remembered (for example after the bridge restarted while muted). The state's

@@ -25,7 +25,7 @@ changes:
 | `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
 | `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
 
-Both are MIT licensed. The bridge and the module are both at 0.3.0
+Both are MIT licensed. The bridge and the module are both at 0.3.1
 (2026-12-13).
 
 ## Decisions, and why
@@ -122,6 +122,11 @@ overstate it.
   /Applications, opened. macOS showed the warning with only **Done** and **Move
   to Trash**; choosing **Done** and then **Open Anyway** in Privacy & Security
   worked. **Check setup** passed.
+- **Preset buttons pressed in Companion, 2026-12-13.** Companion 5.1.4 in Docker
+  with module 0.3.0 against bridge 0.3.0: transport, volume, mute, shuffle,
+  repeat, the default and "Favorite Songs" playlist buttons, and **Update
+  bridge** (which answered that it was up to date). From Docker the bridge needs
+  `hosts = ['host.docker.internal']` in its settings.
 - **The signed release.** The 0.2.1 zip's signature was checked against the key
   built into the bridge with an independent program, and a wrong version, the
   0.2.0 signature and a wrong key were each rejected.
@@ -145,11 +150,8 @@ Say so in your own reports if you still have not checked these.
   version line were used. Copy bridge address, Open log, Network address…, Change
   Companion address… and the other dialogs have not been run since the lint pull
   request touched `internal/tray`.
-- **Companion 5.0.2 button presses.** On 2026-12-11 the module's 0.2.0 package
-  installed on Companion 5.0.2 in Docker and the connection read live state, and
-  every bridge command was checked over HTTP. Actions and feedbacks pressed from
-  Companion buttons were not. From Docker the bridge needs
-  `hosts = ['host.docker.internal']` in its settings.
+- **Some preset buttons.** The playlist buttons other than "Favorite Songs" and
+  the red under-10-seconds countdown have not been pressed or seen on a real Mac.
 - **Start at login file modes.** The launch agent file is written at 0o755/0o644
   with a `nolint:gosec` and a reason. Whether launchd accepts tighter modes was
   not tested, so they were left alone.

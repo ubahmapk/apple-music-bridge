@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// player is a fake Music with one loaded song. Next loads the song named after,
-// or nothing if after is empty, and leaves the player state alone, as a paused
+// player is a fake Music with one loaded song. Next and previous load the song
+// named after, or nothing if after is empty, and leaves the player state alone, as a paused
 // Music does. It returns the verbs that ran, other than status.
-func player(t *testing.T, state, after string) (*Music, func() []string) {
+func player(t *testing.T, state, loaded, after string) (*Music, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	put := func(name, value string) {
@@ -21,13 +21,13 @@ func player(t *testing.T, state, after string) (*Music, func() []string) {
 		}
 	}
 	put("state", state)
-	put("track", "A")
+	put("track", loaded)
 	put("after", after)
 	put("calls", "")
 	m := fake(t, `cd '`+dir+`' || exit 1
 [ "$4" = status ] || echo "$4" >>calls
 case "$4" in
-next) cat after >track ;;
+next|previous) cat after >track ;;
 play) printf playing >state ;;
 status)
 	track=null
@@ -45,6 +45,50 @@ echo '{"ok":true}'`)
 	}
 }
 
+func TestPreviousGoesBackAndPlays(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state, after, want string
+		calls              []string
+	}{
+		"paused":          {"paused", "B", "", []string{"previous", "play"}},
+		"already playing": {"playing", "B", "", []string{"previous"}},
+		"no song before":  {"paused", "A", "not_confirmed", []string{"previous"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, calls := player(t, tc.state, "A", tc.after)
+			s, err := m.Do(context.Background(), Command{Name: "previous"})
+			if got := code(err); got != tc.want {
+				t.Fatalf("got %q want %q", got, tc.want)
+			}
+			if tc.want == "" && (s.State != "playing" || trackID(s) != tc.after) {
+				t.Errorf("state %q, song %q", s.State, trackID(s))
+			}
+			if got := calls(); !slices.Equal(got, tc.calls) {
+				t.Errorf("ran %v want %v", got, tc.calls)
+			}
+		})
+	}
+}
+
+// After clear nothing is loaded. Music may load a song on a skip, and the
+// bridge must not start it.
+func TestSkipAfterClearStaysSilent(t *testing.T) {
+	for _, name := range []string{"next", "previous"} {
+		for _, state := range []string{"stopped", "paused"} {
+			t.Run(name+" "+state, func(t *testing.T) {
+				m, calls := player(t, state, "", "B")
+				_, err := m.Do(context.Background(), Command{Name: name})
+				if got := code(err); got != "not_confirmed" {
+					t.Fatalf("got %q", got)
+				}
+				if got := calls(); !slices.Equal(got, []string{name}) {
+					t.Errorf("ran %v", got)
+				}
+			})
+		}
+	}
+}
+
 func TestNextMovesAndPlays(t *testing.T) {
 	for name, tc := range map[string]struct {
 		state, after, want string
@@ -57,7 +101,7 @@ func TestNextMovesAndPlays(t *testing.T) {
 		"stopped after next": {"stopped", "B", "", []string{"next", "play"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m, calls := player(t, tc.state, tc.after)
+			m, calls := player(t, tc.state, "A", tc.after)
 			s, err := m.Do(context.Background(), Command{Name: "next"})
 			if got := code(err); got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)

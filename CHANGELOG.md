@@ -19,6 +19,9 @@ for example:
 
 ### Changed
 
+- **Previous** now plays the song before from its beginning, instead of only
+  restarting the current one, also when Music was paused.
+- **Next** and **Previous** no longer start music after **Clear**.
 - **Next** now plays the song it moves to, also when Music was paused. At the end
   of a list it reports that nothing happened, and does not start other music.
 - The install steps in the README now say what the macOS warning really looks

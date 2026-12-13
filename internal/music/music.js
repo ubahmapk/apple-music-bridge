@@ -31,7 +31,12 @@ function run(argv) {
     case "clear": M.stop(); return done(null); // stops playback and unloads the track
     case "toggle": M.playpause(); return done(null);
     case "next": M.nextTrack(); return done(null);
-    case "previous": M.previousTrack(); return done(null);
+    case "previous":
+      // Further into a song, previousTrack only restarts it. Rewind first, so
+      // one call goes to the song before. Stopped, there is nothing to rewind.
+      try { M.playerPosition = 0; } catch (e) {}
+      M.previousTrack();
+      return done(null);
     case "volume": M.soundVolume = Number(argv[1]); return done(null);
     case "seek": M.playerPosition = Number(argv[1]); return done(null);
     case "playlists": {

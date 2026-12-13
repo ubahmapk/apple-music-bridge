@@ -77,6 +77,7 @@ address again every 10 seconds.
 | **Start at login** | Opens the bridge when you log in. Only works from the app. |
 | **Check setup** | Checks the settings file, that Music answers, and which computers are allowed. |
 | **Open log** | Opens the log file. |
+| **Allow Companion to install updates** | Off unless you tick it. See [Update](#update). |
 | **Check for update…** | Asks GitHub for the latest release when you choose it, and tells you what it found. If the release can be installed, it offers **Install update**; it asks once more before it does anything. It can also open the release page. |
 | Version | The version of this app. |
 | **Quit** | Stops the bridge. Companion can no longer reach this Mac. |
@@ -127,8 +128,8 @@ means:
 - Traffic is not encrypted. Use it only on a network you trust.
 
 The only things the bridge sends to the internet are the requests behind
-**Check for update…** and **Install update**, and only when you choose them. It
-sends no information about the Mac.
+**Check for update…** and **Install update**, when you choose them or when
+Companion asks and you have allowed it. It sends no information about the Mac.
 
 ## Update
 
@@ -144,6 +145,19 @@ release key, which is built into the bridge. A version too old to have the key,
 or a Mac where the app is not in a folder you can write to, shows **Open release
 page** instead: download the zip, quit the bridge, and replace the app in
 Applications by hand.
+
+### Updating from Companion
+
+Tick **Allow Companion to install updates** in the menu of each Mac you want to
+update from Companion. It is off by default, and remote control must be on too.
+Companion can then install a newer signed release without anyone at the Mac.
+Each Mac needs one update by hand to reach a version with this option.
+
+Know the risk before you tick it: macOS could block the change or drop the
+permission to control Music, and the bridge cannot tell that the permission was
+lost. An update that stops half way needs someone at the Mac. Update one Mac
+first. If you later put a version without this option on a Mac by hand, untick
+it first, or that version will not start.
 
 macOS may ask once to let the app update other apps (**Privacy & Security >
 App Management**). Allow it.

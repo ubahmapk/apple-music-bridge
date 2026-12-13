@@ -33,9 +33,28 @@ func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var serveErr atomic.Value
+	var remote atomic.Pointer[update.Remote]
 
 	systray.Run(func() {
 		m := newMenu(version)
+		m.remote = &update.Remote{
+			Apply: update.Apply{App: m.bundle, Config: b.Path, From: version, Hold: b.Server.HoldCommands},
+			Guard: &m.guard,
+			Check: func(ctx context.Context) (update.Result, error) {
+				return update.Check(ctx, update.NewClient(), update.API, version)
+			},
+			New: update.NewInstaller,
+			Report: func(st update.Status) {
+				b.Server.ReportUpdate(st)
+				if st.Stage == "failed" {
+					m.showKept() // a half-finished install leaves a folder behind
+				}
+			},
+			Quit:  cancel,
+			Flush: time.Second,
+		}
+		remote.Store(m.remote)
+		b.Server.SetUpdater(func() (string, error) { return m.remote.Start(ctx) })
 		go func() {
 			select {
 			case <-ctx.Done():
@@ -47,15 +66,19 @@ func Run(ctx context.Context, b *app.Bridge, logPath, version string) error {
 			systray.Quit()
 		}()
 		go m.loop(ctx, b, logPath, cancel)
-		go m.reportUpdate(ctx, b.Path)
+		go m.reportUpdate(ctx, b)
 	}, nil)
 
+	cancel()
+	if r := remote.Load(); r != nil {
+		r.Wait() // an install in progress finishes or cleans up
+	}
 	err, _ := serveErr.Load().(error)
 	return err
 }
 
 type menu struct {
-	status, playing, control, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, update, kept, quit *systray.MenuItem
+	status, playing, control, remoteOK, copyAddr, listening, network, allowed, refused, change, atLogin, doctor, openLog, update, kept, quit *systray.MenuItem
 
 	// version is this build, as shown in the menu and compared by the update check.
 	version string
@@ -63,6 +86,9 @@ type menu struct {
 	bundle  string
 	problem bool
 	asking  atomic.Bool
+
+	guard  update.Guard // one install at a time, from here or from Companion
+	remote *update.Remote
 }
 
 func newMenu(version string) *menu {
@@ -78,6 +104,7 @@ func newMenu(version string) *menu {
 	m.playing = info("Nothing playing")
 	systray.AddSeparator()
 	m.control = systray.AddMenuItemCheckbox("Allow remote control", "Untick to let Companion see what is playing but refuse every command.", false)
+	m.remoteOK = systray.AddMenuItemCheckbox("Allow Companion to install updates", "Off unless you tick it. Companion can then install a newer signed release and restart the bridge.", false)
 	m.copyAddr = systray.AddMenuItem("Copy bridge address", "Copies the address and port to paste into the module's settings in Companion.")
 	m.listening = info("")
 	m.network = systray.AddMenuItem("Network address…", "Choose the one address of this Mac that other computers use to reach the bridge, or this Mac only.")
@@ -134,6 +161,11 @@ func (m *menu) refresh(b *app.Bridge) {
 	} else {
 		m.atLogin.Uncheck()
 	}
+	if c.AllowRemoteUpdate {
+		m.remoteOK.Check()
+	} else {
+		m.remoteOK.Uncheck()
+	}
 	allowed := "none (this Mac only)"
 	if len(c.Allow) > 0 {
 		allowed = strings.Join(c.Allow, ", ")
@@ -161,6 +193,8 @@ func (m *menu) loop(ctx context.Context, b *app.Bridge, logPath string, quit con
 				slog.Error("could not save the control setting", "err", err)
 				go Alert(ctx, "The setting was not changed: "+err.Error())
 			}
+		case <-m.remoteOK.ClickedCh:
+			go m.toggleRemoteUpdate(ctx, b)
 		case <-m.copyAddr.ClickedCh:
 			cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
 			cmd.Stdin = strings.NewReader(b.Server.Snapshot().Listen)
@@ -258,64 +292,81 @@ func (m *menu) install(ctx context.Context, in *update.Installer, r update.Resul
 	if _, err := runScript(ctx, app.Osascript, installConfirmScript, prompt); err != nil {
 		return // Cancel
 	}
+	done, ok := m.guard.Begin()
+	if !ok {
+		Alert(ctx, "An update is already being installed.")
+		return
+	}
+	defer done()
 	m.update.SetTitle("Installing update…")
 	m.update.Disable()
 	defer func() {
 		m.update.SetTitle("Check for update…")
 		m.update.Enable()
 	}()
-	fail := func(what string, err error) {
-		slog.Error("update not installed", "what", what, "err", err)
-		Alert(ctx, "The update was not installed. Nothing was changed. "+err.Error())
-	}
-	failChanged := func(what string, err error) {
-		slog.Error("update half installed", "what", what, "err", err)
+	// Chosen here, so the result is told here and not to Companion.
+	_ = os.Remove(update.PathsFor(configPath).Remote)
+	err := update.Apply{App: m.bundle, Config: configPath, From: m.version}.Run(ctx, in, r)
+	var half *update.HalfDone
+	switch {
+	case errors.As(err, &half):
+		slog.Error("update half installed", "err", err)
 		Alert(ctx, "The update could not be finished and could not be undone either. The new version is installed but was not checked. The old version is in the folder .apple-music-bridge-update next to the app. Quit and open the app again to see if it works. "+err.Error())
+	case err != nil:
+		slog.Error("update not installed", "err", err)
+		Alert(ctx, "The update was not installed. Nothing was changed. "+err.Error())
+	default:
+		slog.Info("update installed, restarting", "from", m.version, "to", r.Version)
+		quit()
 	}
-
-	st, err := in.Stage(ctx, m.bundle, r)
-	if err != nil {
-		fail("stage", err)
-		return
-	}
-	nonce, err := update.NewNonce()
-	if err != nil {
-		fail("nonce", err)
-		_ = os.RemoveAll(st.Dir)
-		return
-	}
-	if err := update.Swap(m.bundle, st); err != nil {
-		fail("swap", err)
-		return
-	}
-	paths := update.PathsFor(configPath)
-	w := &update.Watchdog{
-		App: m.bundle, Previous: st.App, StageDir: st.Dir, Marker: paths.Marker, Nonce: nonce,
-		Outcome: paths.Outcome, Config: configPath, From: m.version, To: r.Version, WaitPID: os.Getpid(),
-	}
-	if err := update.WatchdogCommand(ctx, w); err != nil {
-		// Nothing can bring the new version up or take it back, so undo the swap now.
-		if xerr := update.Exchange(m.bundle, st.App); xerr != nil {
-			failChanged("watchdog and undo", errors.Join(err, xerr))
-			return
-		}
-		_ = os.RemoveAll(st.Dir)
-		fail("watchdog", err)
-		return
-	}
-	slog.Info("update installed, restarting", "from", m.version, "to", r.Version)
-	quit()
 }
 
-// reportUpdate tells the owner how the last update went, once, and shows a
-// menu line if an update was left unfinished.
-func (m *menu) reportUpdate(ctx context.Context, configPath string) {
-	if o, ok := update.ReadOutcome(update.PathsFor(configPath).Outcome); ok {
-		switch o.Result {
-		case "rolled_back":
-			Alert(ctx, "The update to version "+o.To+" did not work, so the bridge went back to version "+o.From+". "+o.Reason+". Details are in the log.")
+// toggleRemoteUpdate is the only way to change whether Companion may install
+// updates. Turning it on asks first, because nobody may be at this Mac when an
+// update runs.
+func (m *menu) toggleRemoteUpdate(ctx context.Context, b *app.Bridge) {
+	if !m.asking.CompareAndSwap(false, true) {
+		return
+	}
+	defer m.asking.Store(false)
+
+	want := !b.Store.Get().AllowRemoteUpdate
+	if want {
+		text := "Companion will be able to install a newer release of the bridge and restart it, without anyone at this Mac.\n\nIf macOS blocks the change or drops the permission to control Music, someone has to come to this Mac to fix it. Anyone at an allowed address can ask, because the connection has no password."
+		if _, err := runScript(ctx, app.Osascript, confirmScript, text); err != nil {
+			return // cancelled
 		}
 	}
+	if err := b.Store.Update(func(c *config.Config) { c.AllowRemoteUpdate = want }); err != nil {
+		slog.Error("could not save the update setting", "err", err)
+		Alert(ctx, "The setting was not changed: "+err.Error())
+		return
+	}
+	slog.Info("remote updates changed from the menu", "allowed", want)
+}
+
+// reportUpdate tells how the last update went, once, and shows a menu line if
+// an update was left unfinished. An update Companion asked for is reported to
+// Companion, with no dialog that would wait for someone at this Mac.
+func (m *menu) reportUpdate(ctx context.Context, b *app.Bridge) {
+	configPath := b.Path
+	report := func() {
+		remote := update.AskedRemotely(configPath)
+		o, ok := update.ReadOutcome(update.PathsFor(configPath).Outcome)
+		if !ok {
+			return
+		}
+		slog.Info("last update", "result", o.Result, "from", o.From, "to", o.To)
+		switch {
+		case remote:
+			b.Server.ReportUpdate(update.Finished(configPath, o))
+		case o.Result == "rolled_back":
+			Alert(ctx, "The update to version "+o.To+" did not work, so the bridge went back to version "+o.From+". "+o.Reason+". Details are in the log.")
+		case o.Result == "updated":
+			Alert(ctx, "The bridge was updated from version "+o.From+" to version "+o.To+".")
+		}
+	}
+	report()
 	if m.bundle == "" {
 		return
 	}
@@ -326,16 +377,18 @@ func (m *menu) reportUpdate(ctx context.Context, configPath string) {
 		return
 	case <-time.After(30 * time.Second):
 	}
-	if o, ok := update.ReadOutcome(update.PathsFor(configPath).Outcome); ok && o.Result == "updated" {
-		slog.Info("updated", "from", o.From, "to", o.To)
-		Alert(ctx, "The bridge was updated from version "+o.From+" to version "+o.To+".")
-	}
+	report()
 	// Wait: right after an update the helper is still tidying up.
 	select {
 	case <-ctx.Done():
 		return
 	case <-time.After(90 * time.Second):
 	}
+	m.showKept()
+}
+
+// showKept shows the menu line for an update that never finished.
+func (m *menu) showKept() {
 	if prev, ok := update.Leftover(m.bundle); ok {
 		slog.Warn("a previous version of the app was kept", "where", prev)
 		m.kept.Show()
@@ -352,6 +405,12 @@ func (m *menu) clearKept(ctx context.Context) {
 	if _, err := runScript(ctx, app.Osascript, removeConfirmScript, prompt); err != nil {
 		return // Cancel
 	}
+	done, ok := m.guard.Begin() // never delete what an install is using
+	if !ok {
+		Alert(ctx, "An update is being installed. Try again afterwards.")
+		return
+	}
+	defer done()
 	if err := update.Clear(m.bundle); err != nil {
 		slog.Error("could not remove the unfinished update", "err", err)
 		Alert(ctx, "The folder could not be removed: "+err.Error())

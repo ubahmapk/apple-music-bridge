@@ -29,6 +29,10 @@ type Config struct {
 	Allow []string `toml:"allow"`
 	// AllowControl false rejects every command; state is still reported.
 	AllowControl bool `toml:"allow_control"`
+	// AllowRemoteUpdate lets Companion install a newer release. The menu sets
+	// it; nothing on the network can. It is written only when on, because an
+	// older bridge refuses a settings file with a key it does not know.
+	AllowRemoteUpdate bool `toml:"allow_remote_update,omitempty"`
 	// Hosts lists extra DNS names that Companion may use to reach this Mac.
 	// This Mac's own name, localhost and its own IP addresses always work.
 	Hosts []string `toml:"hosts"`

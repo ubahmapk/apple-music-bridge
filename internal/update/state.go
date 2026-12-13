@@ -126,12 +126,12 @@ func ReadOutcome(path string) (o Outcome, ok bool) {
 }
 
 // Paths are the files an update uses, kept next to the settings file.
-type Paths struct{ Marker, Outcome string }
+type Paths struct{ Marker, Outcome, Remote string }
 
 // PathsFor returns them for the settings file at config.
 func PathsFor(config string) Paths {
 	dir := filepath.Dir(config)
-	return Paths{Marker: filepath.Join(dir, "update-marker"), Outcome: filepath.Join(dir, "update-result.json")}
+	return Paths{Marker: filepath.Join(dir, "update-marker"), Outcome: filepath.Join(dir, "update-result.json"), Remote: filepath.Join(dir, "update-remote")}
 }
 
 // StageDir is where an update is prepared, next to the app so a swap stays on

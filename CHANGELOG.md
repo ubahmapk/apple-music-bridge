@@ -19,6 +19,8 @@ for example:
 
 ### Added
 
+- Companion can install a newer release of the bridge, on Macs where you tick
+  **Allow Companion to install updates** in the menu. It is off by default.
 - Companion can turn shuffle on or off, choose what it shuffles by, set repeat,
   and show all three.
 

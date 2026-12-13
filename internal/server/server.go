@@ -5,16 +5,19 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ubahmapk/apple-music-bridge/internal/config"
 	"github.com/ubahmapk/apple-music-bridge/internal/music"
+	"github.com/ubahmapk/apple-music-bridge/internal/update"
 )
 
 // Health says whether Music can be reached and whether commands are accepted.
@@ -66,7 +69,15 @@ type Server struct {
 	log       *slog.Logger
 	wake      chan struct{}
 
+	// gate is read-held by each command and write-held while an update swaps the
+	// app and restarts. running counts commands, so an update can look without
+	// turning one away.
+	gate    sync.RWMutex
+	running atomic.Int32
+
 	mu        sync.Mutex
+	updater   func() (string, error) // nil when this bridge cannot update itself
+	updated   *update.Status         // the last update Companion asked for
 	streams   map[netip.Addr]*stream
 	state     *music.State
 	seenAt    time.Time
@@ -256,6 +267,8 @@ type result struct {
 	ID    string       `json:"id,omitempty"`
 	OK    bool         `json:"ok"`
 	State *music.State `json:"state,omitempty"`
+	// Version is the release an accepted update command is installing.
+	Version string `json:"version,omitempty"`
 	*music.Error
 }
 
@@ -273,6 +286,21 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
+	if c.Name == "update" {
+		peer, _ := peerAddr(r)
+		res.Version, res.Error = s.startUpdate(peer, c.Args)
+		res.OK = res.Error == nil
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if !s.gate.TryRLock() {
+		res.Error = &music.Error{Code: "busy", Message: "the bridge is restarting to finish an update"}
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	defer s.gate.RUnlock()
+	s.running.Add(1)
+	defer s.running.Add(-1)
 	st, err := s.music.Do(r.Context(), c)
 	res.OK, res.State = err == nil, st
 	if err != nil {
@@ -284,6 +312,60 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 	default:
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// SetUpdater gives the server the means to install an update. start returns at
+// once with the version it is installing.
+func (s *Server) SetUpdater(start func() (string, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updater = start
+}
+
+// HoldCommands waits for running commands to finish and turns new ones away
+// until release is called. An update holds them while it swaps and restarts.
+func (s *Server) HoldCommands() (release func()) {
+	s.gate.Lock()
+	return s.gate.Unlock
+}
+
+// ReportUpdate tells every stream, and each new one, how an update is going.
+func (s *Server) ReportUpdate(st update.Status) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updated = &st
+	s.send(event{"update", st})
+}
+
+// startUpdate answers the update command. It takes no arguments: what gets
+// installed is never chosen by the caller.
+func (s *Server) startUpdate(peer netip.Addr, args map[string]any) (string, *music.Error) {
+	s.mu.Lock()
+	start := s.updater
+	s.mu.Unlock()
+	switch {
+	case len(args) > 0:
+		return "", &music.Error{Code: "bad_args", Message: "update takes no arguments"}
+	case !s.store.Get().AllowRemoteUpdate:
+		return "", &music.Error{Code: "update_disabled", Message: "tick Allow Companion to install updates in the bridge's menu on that Mac"}
+	case start == nil:
+		return "", &music.Error{Code: "update_unavailable", Message: "this bridge cannot update itself"}
+	}
+	// Ignored, not queued, while any command is running.
+	if s.running.Load() > 0 {
+		return "", &music.Error{Code: "busy", Message: "another command is running; ask again when it has finished"}
+	}
+	s.log.Info("update asked for", "by", peer)
+	version, err := start()
+	var no *update.Refusal
+	switch {
+	case errors.As(err, &no):
+		s.log.Warn("update refused", "code", no.Code, "reason", no.Message)
+		return "", &music.Error{Code: no.Code, Message: no.Message}
+	case err != nil:
+		return "", &music.Error{Code: "update_failed", Message: err.Error()}
+	}
+	return version, nil
 }
 
 type data struct {
@@ -330,7 +412,7 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	// that would silently ignore a newer option.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": s.version, "api": 1,
-		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat"},
+		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat", "remote_update"},
 	})
 }
 
@@ -344,7 +426,11 @@ func (s *Server) subscribe(peer netip.Addr) (*stream, []event) {
 		old.close()
 	}
 	s.streams[peer] = st
-	return st, []event{{"health", s.health}, {"state", s.current()}}
+	first := []event{{"health", s.health}, {"state", s.current()}}
+	if s.updated != nil {
+		first = append(first, event{"update", *s.updated})
+	}
+	return st, first
 }
 
 func (s *Server) unsubscribe(peer netip.Addr, st *stream) {

@@ -70,8 +70,8 @@ func TestPreviousGoesBackAndPlays(t *testing.T) {
 	}
 }
 
-// After clear nothing is loaded. Music may load a song on a skip, and the
-// bridge must not start it.
+// After clear nothing is loaded. A skip would make Music load a song, paused,
+// which the next skip would then start, so the skip is not sent at all.
 func TestSkipAfterClearStaysSilent(t *testing.T) {
 	for _, name := range []string{"next", "previous"} {
 		for _, state := range []string{"stopped", "paused"} {
@@ -81,7 +81,7 @@ func TestSkipAfterClearStaysSilent(t *testing.T) {
 				if got := code(err); got != "not_confirmed" {
 					t.Fatalf("got %q", got)
 				}
-				if got := calls(); !slices.Equal(got, []string{name}) {
+				if got := calls(); len(got) != 0 {
 					t.Errorf("ran %v", got)
 				}
 			})
@@ -113,5 +113,19 @@ func TestNextMovesAndPlays(t *testing.T) {
 				t.Errorf("ran %v want %v", got, tc.calls)
 			}
 		})
+	}
+}
+
+// Two skips in a row after clear: the second must not start what the first
+// would have loaded.
+func TestSecondSkipAfterClearStaysSilent(t *testing.T) {
+	m, calls := player(t, "stopped", "", "B")
+	for _, name := range []string{"next", "next", "previous"} {
+		if _, err := m.Do(context.Background(), Command{Name: name}); code(err) != "not_confirmed" {
+			t.Fatalf("%s: got %q", name, code(err))
+		}
+	}
+	if got := calls(); len(got) != 0 {
+		t.Errorf("ran %v", got)
 	}
 }

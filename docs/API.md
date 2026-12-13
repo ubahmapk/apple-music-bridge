@@ -32,8 +32,8 @@ current song it was, and also when Music was paused. Its `ok` means a different
 song is loaded and playing. On the first song there is none before: that song is
 rewound and the answer is `not_confirmed`.
 
-With no song loaded, for example after `clear`, neither command starts anything.
-Music may load a song paused; the answer is `not_confirmed`.
+With no song loaded, for example after `clear`, neither command is sent to
+Music; the answer is `not_confirmed` and nothing is loaded or started.
 
 Shuffle and repeat are settings of all of Music, not of one playlist. The state
 has `shuffle` (true or false), `shuffle_mode` and `repeat`, and leaves them out

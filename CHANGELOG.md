@@ -17,6 +17,11 @@ for example:
 
 ## [Unreleased]
 
+### Fixed
+
+- After **Clear**, a second press of **Next** or **Previous** could start music.
+  With nothing loaded, both now do nothing.
+
 ## [0.3.0] - 2026-12-13
 
 Update each Mac from its menu with **Check for update…** to get this version.

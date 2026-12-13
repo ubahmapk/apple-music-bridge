@@ -87,8 +87,7 @@ const (
 	confirmFor = 3 * time.Second
 	// emptyConfirmFor is how long to wait for a transport command when Music has
 	// nothing loaded. Such a command nearly always changes nothing, and the person
-	// pressing the button is waiting to be told. It is still sent, not skipped:
-	// from a stopped Music, Next can move on to the next song.
+	// pressing the button is waiting to be told.
 	emptyConfirmFor = 1 * time.Second
 )
 
@@ -405,6 +404,11 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 	defer m.release()
 
 	before, _ := m.status(ctx)
+	// With nothing loaded there is nothing to skip from. Music would load a
+	// song anyway, paused, and the next skip would then start it.
+	if (c.Name == "next" || c.Name == "previous") && before != nil && before.State != "playing" && before.Track == nil {
+		return before, &Error{"not_confirmed", "nothing is loaded, so there is no next or previous song"}
+	}
 	args = m.muteArgs(c, before, args)
 	timeout := transportTimeout
 	if strings.HasPrefix(c.Name, "play_") || c.Name == "open" {

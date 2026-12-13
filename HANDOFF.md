@@ -25,8 +25,8 @@ changes:
 | `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
 | `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
 
-Both are MIT licensed. The bridge is released at 0.2.1 and the module at 0.2.0
-(2026-12-10/11).
+Both are MIT licensed. The bridge and the module are both at 0.3.0
+(2026-12-13).
 
 ## Decisions, and why
 

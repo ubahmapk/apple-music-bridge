@@ -136,5 +136,4 @@ Run the app, then work through the menu bar icon:
 - Releases are not signed with a Developer ID or notarised, so macOS warns on
   first open. The README says how to open the app anyway.
 - Releases are for Apple silicon only; there is no Intel or universal build.
-- Later phase: Companion asking a bridge to update remotely. Today the update is
-  started from the menu on each Mac.
+- Companion can ask a bridge to update, only on a Mac where the menu allows it.

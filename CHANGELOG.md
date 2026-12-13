@@ -17,6 +17,11 @@ for example:
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+Update each Mac from its menu with **Check for update…** to get this version.
+Companion can ask for later updates only after that.
+
 ### Added
 
 - Companion can install a newer release of the bridge, on Macs where you tick
@@ -85,6 +90,7 @@ The first release.
 - `GET /v1/info` reports the version, the API version and the optional features
   (`play_track_once`, `clear`, `mute`), so a client can tell an older bridge.
 
-[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/ubahmapk/apple-music-bridge/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ubahmapk/apple-music-bridge/releases/tag/v0.2.0

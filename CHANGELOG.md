@@ -17,6 +17,26 @@ for example:
 
 ## [Unreleased]
 
+### Added
+
+- Commands sent in quick succession now wait their turn instead of failing
+  `busy` after 10 seconds. A command that has to wait is answered `queued` at
+  once, and its result follows as an event. Up to 5 can wait, and one that
+  waits more than 60 seconds is dropped.
+- An `urgent` option on any command runs it ahead of those waiting and cancels
+  the command now running. Pause and Clear always do this, and also empty the
+  queue.
+- A new `queue_clear` command drops everything waiting.
+
+### Changed
+
+- A command sent while another is running no longer answers `busy`; it answers
+  `queued`. Update the Companion module together with the bridge, since an
+  older module shows `queued` as a failure.
+- An update is now refused while commands are waiting, as well as while one is
+  running. Switching off remote control or restarting for an update drops the
+  waiting commands.
+
 ## [0.3.1] - 2026-12-13
 
 ### Fixed

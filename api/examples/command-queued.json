@@ -1,0 +1,8 @@
+{
+  "error_code": "queued",
+  "id": "6",
+  "message": "waiting for its turn; the result follows as a command_result event",
+  "ok": false,
+  "position": 1,
+  "waiting": 1
+}

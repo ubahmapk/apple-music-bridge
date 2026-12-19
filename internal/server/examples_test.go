@@ -132,9 +132,32 @@ func TestExampleMessages(t *testing.T) {
 	reply("search", "GET", "/v1/search?q=example", "", nil)
 	checkExample(t, "command-request", []byte(`{"id":"4","name":"play_playlist","args":{"id":"00000000000000B1"}}`))
 	reply("command-ok", "POST", "/v1/command", `{"id":"1","name":"pause"}`, nil)
+	checkExample(t, "command-request-urgent", []byte(`{"id":"5","name":"mute","urgent":true}`))
 	reply("command-failed", "POST", "/v1/command", `{"id":"2","name":"play_track","args":{"id":"00000000000000FF"}}`, nil)
 	reply("refused-address", "GET", "/v1/info", "", func(q *req) { q.remote = "192.0.2.50:1234" })
 	reply("refused-host", "GET", "/v1/info", "", func(q *req) { q.host = "mac.example.com:8765" })
+
+	// A busy bridge answers "queued" and sends the result as an event. The
+	// running command is a stand-in, and no worker starts, so nothing runs.
+	tap, _ := s.subscribe(netip.MustParseAddr("127.0.0.1"))
+	s.q.mu.Lock()
+	s.q.running, s.q.worker = &entry{}, true
+	s.q.mu.Unlock()
+	reply("command-queued", "POST", "/v1/command", `{"id":"6","name":"volume","args":{"level":30}}`, nil)
+	eventOf := func(name string) []byte {
+		for len(tap.events) > 0 {
+			if e := <-tap.events; e.name == name {
+				b, _ := json.Marshal(e.data)
+				return b
+			}
+		}
+		t.Fatalf("no %s event", name)
+		return nil
+	}
+	checkExample(t, "event-queue", eventOf("queue"))
+	s.dropWaiting(&music.Error{Code: "canceled", Message: "dropped by queue_clear"})
+	checkExample(t, "event-command-result", eventOf("command_result"))
+	s.Close()
 
 	if err := store.Update(func(c *config.Config) { c.AllowControl = false }); err != nil {
 		t.Fatal(err)

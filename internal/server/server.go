@@ -74,6 +74,7 @@ type Server struct {
 	// turning one away.
 	gate    sync.RWMutex
 	running atomic.Int32
+	q       queue
 
 	mu        sync.Mutex
 	updater   func() (string, error) // nil when this bridge cannot update itself
@@ -83,6 +84,7 @@ type Server struct {
 	seenAt    time.Time
 	health    Health
 	refused   string
+	queueSeen int // the number waiting, as last sent to the streams
 	playlists json.RawMessage
 }
 
@@ -109,7 +111,6 @@ func New(o Options) *Server {
 func (s *Server) applyConfig() {
 	c := s.store.Get()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for addr, st := range s.streams {
 		if !c.Allows(addr) {
 			st.close()
@@ -119,6 +120,10 @@ func (s *Server) applyConfig() {
 	if s.health.Control != c.AllowControl {
 		s.health.Control = c.AllowControl
 		s.send(event{"health", s.health})
+	}
+	s.mu.Unlock()
+	if !c.AllowControl {
+		s.dropWaiting(&music.Error{Code: "control_disabled", Message: "remote control is switched off on this Mac"})
 	}
 }
 
@@ -267,6 +272,10 @@ type result struct {
 	ID    string       `json:"id,omitempty"`
 	OK    bool         `json:"ok"`
 	State *music.State `json:"state,omitempty"`
+	// Position and Waiting are set on a "queued" answer: the command's place
+	// among the waiting ones, and how many are waiting.
+	Position int `json:"position,omitempty"`
+	Waiting  int `json:"waiting,omitempty"`
 	// Version is the release an accepted update command is installing.
 	Version string `json:"version,omitempty"`
 	*music.Error
@@ -298,18 +307,38 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	defer s.gate.RUnlock()
-	s.running.Add(1)
-	defer s.running.Add(-1)
-	st, err := s.music.Do(r.Context(), c)
-	res.OK, res.State = err == nil, st
-	if err != nil {
+	s.gate.RUnlock() // only a check here: the worker takes the gate for each command it runs
+	if c.Name == "queue_clear" {
+		s.dropWaiting(&music.Error{Code: "canceled", Message: "dropped by queue_clear"})
+		res.OK = true
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if err := music.Validate(c); err != nil {
 		res.Error = music.AsError(err)
-		s.log.Warn("command failed", "command", c.Name, "code", res.Code)
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	adm, refused := s.submit(c) //nolint:contextcheck // a queued command outlives the request, so the worker uses its own context
+	if refused != nil {
+		res.Error = refused
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if adm.e.queued {
+		res.ID, res.Position, res.Waiting = adm.e.cmd.ID, adm.position, s.waiting()
+		res.Error = &music.Error{Code: "queued", Message: "waiting for its turn; the result follows as a command_result event"}
+		writeJSON(w, http.StatusOK, res)
+		return
 	}
 	select {
-	case s.wake <- struct{}{}:
-	default:
+	case o := <-adm.e.done:
+		res.OK, res.State = o.err == nil, o.state
+		if o.err != nil {
+			res.Error = music.AsError(o.err)
+		}
+	case <-r.Context().Done():
+		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -351,8 +380,8 @@ func (s *Server) startUpdate(peer netip.Addr, args map[string]any) (string, *mus
 	case start == nil:
 		return "", &music.Error{Code: "update_unavailable", Message: "this bridge cannot update itself"}
 	}
-	// Ignored, not queued, while any command is running.
-	if s.running.Load() > 0 {
+	// Ignored, not queued, while any command is running or waiting.
+	if s.running.Load() > 0 || s.queueBusy() {
 		return "", &music.Error{Code: "busy", Message: "another command is running; ask again when it has finished"}
 	}
 	s.log.Info("update asked for", "by", peer)
@@ -412,7 +441,7 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	// that would silently ignore a newer option.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": s.version, "api": 1,
-		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat", "remote_update"},
+		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat", "remote_update", "queue"},
 	})
 }
 
@@ -427,6 +456,9 @@ func (s *Server) subscribe(peer netip.Addr) (*stream, []event) {
 	}
 	s.streams[peer] = st
 	first := []event{{"health", s.health}, {"state", s.current()}}
+	if s.queueSeen > 0 {
+		first = append(first, event{"queue", queueEvent{s.queueSeen}})
+	}
 	if s.updated != nil {
 		first = append(first, event{"update", *s.updated})
 	}

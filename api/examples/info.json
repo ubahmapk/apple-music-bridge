@@ -6,7 +6,8 @@
     "mute",
     "shuffle",
     "repeat",
-    "remote_update"
+    "remote_update",
+    "queue"
   ],
   "ok": true,
   "version": "example"

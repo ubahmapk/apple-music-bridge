@@ -1,0 +1,6 @@
+{
+  "error_code": "canceled",
+  "id": "6",
+  "message": "dropped by queue_clear",
+  "ok": false
+}

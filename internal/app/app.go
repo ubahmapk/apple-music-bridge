@@ -110,6 +110,7 @@ func StartWith(ctx context.Context, path, version string, mus *music.Music) (*Br
 		cur := b.cur
 		b.mu.Unlock()
 		_ = cur.srv.Close()
+		s.Close()
 	}()
 	if problem != "" {
 		slog.Error("listening on this Mac only", "saved", saved, "reason", problem)

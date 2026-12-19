@@ -72,6 +72,16 @@ type Command struct {
 	ID   string         `json:"id"`
 	Name string         `json:"name"`
 	Args map[string]any `json:"args"`
+	// Urgent asks the bridge to run this ahead of anything waiting, and to
+	// cancel the command now running.
+	Urgent bool `json:"urgent,omitempty"`
+}
+
+// Validate reports whether c is a known command with good arguments, without
+// running it.
+func Validate(c Command) error {
+	_, err := scriptArgs(c)
+	return err
 }
 
 // Timeouts for running a script. Waiting for a turn is timed separately.
@@ -91,7 +101,10 @@ const (
 	emptyConfirmFor = 1 * time.Second
 )
 
-var errPreempted = errors.New("preempted by a command")
+// ErrPreempted is the cause a caller gives when it cancels a running command or
+// library read to let something more urgent through. The caller sees the code
+// "canceled".
+var ErrPreempted = errors.New("preempted by a command")
 
 func preempted() *Error { return &Error{"canceled", "a command took priority; ask again"} }
 
@@ -146,7 +159,7 @@ func (m *Music) run(ctx context.Context, timeout time.Duration, args ...string) 
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(errOut.String())
 		switch {
-		case errors.Is(context.Cause(ctx), errPreempted):
+		case errors.Is(context.Cause(ctx), ErrPreempted):
 			return nil, preempted()
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
 			return nil, &Error{"timeout", "Music did not respond"}
@@ -377,10 +390,32 @@ func (m *Music) muteArgs(c Command, before *State, args []string) []string {
 	return args
 }
 
+// Hold makes polling and library reads stand down until release is called, as
+// they do while a command runs. A queue holds it for as long as it has work.
+func (m *Music) Hold() (release func()) {
+	m.mu.Lock()
+	m.commands++
+	if m.cancelLibrary != nil {
+		m.cancelLibrary(ErrPreempted)
+	}
+	m.mu.Unlock()
+	return func() {
+		m.mu.Lock()
+		m.commands--
+		m.mu.Unlock()
+	}
+}
+
 // Do runs a command, then re-reads Music until the result shows or time runs
 // out. It keeps its turn for the whole sequence. On a mismatch, playback is
-// left as it is.
-func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
+// left as it is. If ctx is cancelled with ErrPreempted, the script is killed and
+// the answer is "canceled".
+func (m *Music) Do(ctx context.Context, c Command) (st *State, err error) {
+	defer func() {
+		if err != nil && errors.Is(context.Cause(ctx), ErrPreempted) {
+			err = preempted()
+		}
+	}()
 	args, err := scriptArgs(c)
 	if err != nil {
 		return nil, err
@@ -389,7 +424,7 @@ func (m *Music) Do(ctx context.Context, c Command) (*State, error) {
 	m.mu.Lock()
 	m.commands++
 	if m.cancelLibrary != nil {
-		m.cancelLibrary(errPreempted)
+		m.cancelLibrary(ErrPreempted)
 	}
 	m.mu.Unlock()
 	defer func() {

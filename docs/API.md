@@ -7,8 +7,8 @@ refused.
 
 | Route | Purpose |
 |---|---|
-| `POST /v1/command` | `{"id": "...", "name": "...", "args": {}}` with `Content-Type: application/json` |
-| `GET /v1/events` | Server-sent events: `health`, `state`, `update`, `heartbeat` (every 2 s) |
+| `POST /v1/command` | `{"id": "...", "name": "...", "args": {}, "urgent": false}` with `Content-Type: application/json` |
+| `GET /v1/events` | Server-sent events: `health`, `state`, `update`, `queue`, `command_result`, `heartbeat` (every 2 s) |
 | `GET /v1/playlists` | Playlists and their ids; cached, `?refresh=true` to re-read |
 | `GET /v1/search?q=` | Up to 25 tracks and their ids |
 | `GET /v1/info` | `{"api": 1, "version": "...", "features": [...], "ok": true}` |
@@ -20,7 +20,8 @@ the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
 `shuffle` (`on`: true or false), `shuffle_mode` (`mode`: songs, albums or
 groupings), `repeat` (`mode`: off, one or all), `play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
 that song and then stop, instead of carrying on through the library), `update`
-(no arguments; see "Updating from Companion").
+(no arguments; see "Updating from Companion") and `queue_clear` (no arguments; see
+"The command queue").
 
 `next` moves to the next song and plays it, also when Music was paused. Its `ok`
 means a different song is loaded and playing. If no song is loaded after the
@@ -47,7 +48,7 @@ remembered (for example after the bridge restarted while muted). The state's
 ## Features
 
 `GET /v1/info` lists optional abilities in `features`: `play_track_once`,
-`clear`, `mute`, `shuffle`, `repeat` and `remote_update`. Check there first. A bridge without `play_track_once`
+`clear`, `mute`, `shuffle`, `repeat`, `remote_update` and `queue`. Check there first. A bridge without `play_track_once`
 ignores the option and plays on; a bridge without `clear` `mute`, `shuffle`,
 `repeat` or `remote_update` refuses those commands.
 
@@ -56,7 +57,53 @@ ignores the option and plays on; a bridge without `clear` `mute`, `shuffle`,
 A command answers `ok` only after the bridge has re-read Music and seen the
 result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
 `not_running`, `permission_denied`, `timeout`, `busy`, `canceled`,
-`control_disabled`, `bad_args`, `bad_command`, `script_error`.
+`control_disabled`, `bad_args`, `bad_command`, `script_error`, and, from the
+queue, `queued`, `queue_full`, `duplicate` and `expired`.
+
+## The command queue
+
+Commands reach Music one at a time, in the order they arrive.
+
+- A command that arrives while nothing is running or waiting runs at once, and
+  the reply carries its result, as always.
+- Otherwise it waits. The reply comes straight away with `ok: false`,
+  `error_code: "queued"`, its `id` (made up by the bridge if the request had
+  none), its `position` among those waiting and `waiting`, the number waiting.
+  The result follows as a `command_result` event with the same `id`, in the shape
+  of a command reply. `queued` is not a failure; it only means "not yet".
+- At most 5 commands wait. A sixth is refused `queue_full`. A command that
+  repeats the last one still waiting is refused `duplicate`, but only for
+  commands where a repeat is a mistake (`play`, `pause`, `clear`, `mute`,
+  `unmute`, `volume`, `play_playlist`, `play_track`, `shuffle`, `shuffle_mode`,
+  `repeat`, `open`); two `next`, `previous`, `toggle` or `seek` are two actions.
+- A command still waiting after 60 s is dropped with `expired`, when its turn
+  comes, so a button pressed long ago does not fire later.
+- The `queue` event, `{"waiting": n}`, is sent whenever the number waiting
+  changes, and to a new stream if any are waiting.
+- `queue_clear` drops everything waiting (each reports `canceled`). A command
+  already running finishes. Remote control being switched off drops them too
+  (`control_disabled`), and so does an update about to restart the bridge
+  (`busy`). The queue is lost if the bridge restarts.
+
+### Urgent commands
+
+`"urgent": true` puts a command ahead of everything waiting, and cancels the
+command now running (it reports `canceled`) unless that one is urgent too.
+Urgent commands keep their own order, with their own limit of 5 waiting.
+`pause` and `clear` are always urgent, and also drop everything waiting. An
+urgent command does not otherwise empty the queue.
+
+### Notes
+
+- Results of queued commands travel only on the event stream. A client with no
+  stream (curl, for example) never sees them. A stream that falls behind is
+  dropped, and results sent meanwhile are not replayed, so a client should stop
+  waiting for a queued command after about 90 s and read the state.
+- One queue serves the whole bridge. The design assumes one Companion
+  controller per Mac; a second would interleave its commands into the same
+  queue.
+- Until the fades arrive (#25, #26), urgent has no fade to cancel; it only
+  cancels the running command.
 
 ## Updating from Companion
 
@@ -66,8 +113,8 @@ to install updates** is ticked in the menu on that Mac (off by default, and not
 changeable over the network) and remote control is on. Here `ok` means the
 install has started, and `version` says which release.
 
-An `update` sent while any other command is running is dropped with `busy`,
-not queued. While an accepted update swaps the app and restarts, other commands
+An `update` sent while any other command is running or waiting is dropped with
+`busy`, not queued. While an accepted update swaps the app and restarts, other commands
 answer `busy` too.
 
 Otherwise `error_code` is `update_disabled`, `update_unavailable` (not run from

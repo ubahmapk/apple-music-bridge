@@ -28,6 +28,9 @@ func newRig(t *testing.T, vol int, state string) *rig {
 	r.put("vol", strconv.Itoa(vol))
 	r.put("st", state)
 	r.put("log", "")
+	r.put("tr", "00000000000000A1")
+	r.put("pl", "00000000000000B1")
+	r.put("pos", "100")
 	body := `#!/bin/sh
 cat >/dev/null
 d='` + dir + `'
@@ -35,7 +38,7 @@ ok() { echo '{"ok":true,"data":{}}'; }
 case "$4" in
 status)
   if [ -f $d/down ]; then echo '{"ok":false,"error_code":"not_running","message":"Music is not running"}'; exit 0; fi
-  printf '{"ok":true,"data":{"state":"%s","volume":%s}}\n' "$(cat $d/st)" "$(cat $d/vol)" ;;
+  printf '{"ok":true,"data":{"state":"%s","volume":%s,"position":%s,"track":{"id":"%s","name":"t","artist":"a","album":"b"},"playlist":{"id":"%s","name":"p"}}}\n' "$(cat $d/st)" "$(cat $d/vol)" "$(cat $d/pos)" "$(cat $d/tr)" "$(cat $d/pl)" ;;
 volume) echo "volume $5" >>$d/log; echo "$5" >$d/vol; ok ;;
 fade_out)
   echo "fade_out $5" >>$d/log
@@ -44,9 +47,38 @@ fade_out)
   echo 20 >$d/vol
   sleep "$(cat $d/fadesleep 2>/dev/null || echo 0)"
   echo 0 >$d/vol; echo stopped >$d/st; ok ;;
+ramp)
+  echo "ramp $5 $6 from=$(cat $d/vol)" >>$d/log
+  if [ -f $d/rampfail ]; then echo oops >&2; exit 1; fi
+  if [ -f $d/rampfail_up ] && [ "$6" != 0 ]; then echo oops >&2; exit 1; fi
+  cur=$(cat $d/vol)
+  if [ -f $d/advance_in_ramp ] && [ "$6" = 0 ]; then echo 00000000000000A5 >$d/tr; echo 0 >$d/pos; fi
+  if [ -f $d/stop_in_ramp ] && [ "$6" = 0 ]; then echo stopped >$d/st; fi
+  echo $(( (cur + $6) / 2 )) >$d/vol
+  sleep "$(cat $d/rampsleep.$6 2>/dev/null || echo 0)"
+  echo "$6" >$d/vol; ok ;;
+exists)
+  echo "exists $5 $6" >>$d/log
+  if [ -f $d/missing ]; then echo '{"ok":false,"error_code":"not_found","message":"gone"}'; exit 0; fi
+  ok ;;
+next)
+  echo "next vol=$(cat $d/vol)" >>$d/log
+  if [ -f $d/switchfail ]; then echo oops >&2; exit 1; fi
+  if [ -f $d/endoflist ]; then echo stopped >$d/st; ok; exit 0; fi
+  if [ -f $d/endpaused ]; then echo paused >$d/st; echo 00000000000000A9 >$d/tr; ok; exit 0; fi
+  if [ ! -f $d/noadvance ]; then echo 00000000000000A2 >$d/tr; echo 0 >$d/pos; fi
+  ok ;;
+play_track)
+  echo "play_track $5 vol=$(cat $d/vol)" >>$d/log
+  if [ -f $d/switchfail ]; then echo oops >&2; exit 1; fi
+  echo "$5" >$d/tr; echo playing >$d/st; echo 0 >$d/pos; ok ;;
+play_playlist)
+  echo "play_playlist $5 vol=$(cat $d/vol)" >>$d/log
+  if [ -f $d/switchfail ]; then echo oops >&2; exit 1; fi
+  echo "$5" >$d/pl; echo 00000000000000A7 >$d/tr; echo playing >$d/st; echo 0 >$d/pos; ok ;;
 pause) echo pause >>$d/log; echo paused >$d/st; ok ;;
 clear) echo clear >>$d/log; echo stopped >$d/st; ok ;;
-play|next) echo "$4" >>$d/log; echo playing >$d/st; ok ;;
+play) echo "$4" >>$d/log; echo playing >$d/st; ok ;;
 toggle) echo toggle >>$d/log; echo paused >$d/st; ok ;;
 *) echo "$4" >>$d/log; ok ;;
 esac

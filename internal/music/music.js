@@ -9,6 +9,17 @@ function run(argv) {
   // Never launch Music as a side effect.
   if (verb !== "open" && !M.running()) return fail("not_running", "Music is not running");
 
+  // Music sometimes drops a volume change that follows another within a moment, and
+  // the volume then stays a step short. So set it, read it back, and set it again
+  // if it did not take.
+  const setVolume = (v) => {
+    for (let k = 0; k < 5; k++) {
+      M.soundVolume = v;
+      if (Math.abs(M.soundVolume() - v) <= 1) return;
+      delay(0.1);
+    }
+  };
+
   const byID = (collection, id) => collection.whose({ persistentID: id })();
 
   switch (verb) {
@@ -35,6 +46,34 @@ function run(argv) {
     case "pause": M.pause(); return done(null);
     case "clear": M.stop(); return done(null); // stops playback and unloads the track
     case "toggle": M.playpause(); return done(null);
+    case "ramp": {
+      // Moves the volume from where it is to argv[2] in a straight line over argv[1]
+      // seconds, and nothing else. A step never goes past the last one set in the
+      // direction away from the target, so a ramp down cannot jump up.
+      const seconds = Number(argv[1]);
+      const to = Number(argv[2]);
+      const from = M.soundVolume();
+      const steps = Math.max(1, Math.min(Math.round(seconds * 10), Math.abs(to - from)));
+      const t0 = Date.now();
+      let last = from;
+      for (let i = 1; i <= steps; i++) {
+        const wait = t0 + (i * seconds * 1000) / steps - Date.now();
+        if (wait > 0) delay(wait / 1000);
+        let v = Math.round(from + ((to - from) * i) / steps);
+        v = to < from ? Math.min(v, last) : Math.max(v, last);
+        v = to < from ? Math.max(v, to) : Math.min(v, to);
+        M.soundVolume = v;
+        last = v;
+      }
+      setVolume(to);
+      return done(null);
+    }
+    case "exists": {
+      // Is there a song (argv[1] = track) or playlist (argv[1] = playlist) with this id?
+      const found = argv[1] === "track" ? byID(M.libraryPlaylists[0].tracks, argv[2]) : byID(M.playlists, argv[2]);
+      if (found.length !== 1) return fail("not_found", argv[1] + " not found");
+      return done(null);
+    }
     case "fade_out": {
       // Steps the volume down in a straight line, then stops like "clear". It
       // never puts the volume back: the bridge owns that. Steps are timed from
@@ -48,7 +87,7 @@ function run(argv) {
         if (wait > 0) delay(wait / 1000);
         M.soundVolume = Math.round((from * (steps - i)) / steps);
       }
-      M.soundVolume = 0;
+      setVolume(0);
       M.stop();
       return done(null);
     }
@@ -59,7 +98,7 @@ function run(argv) {
       try { M.playerPosition = 0; } catch (e) {}
       M.previousTrack();
       return done(null);
-    case "volume": M.soundVolume = Number(argv[1]); return done(null);
+    case "volume": setVolume(Number(argv[1])); return done(null);
     case "shuffle": M.shuffleEnabled = argv[1] === "true"; return done(null);
     case "shuffle_mode": M.shuffleMode = argv[1]; return done(null);
     case "repeat": M.songRepeat = argv[1]; return done(null);

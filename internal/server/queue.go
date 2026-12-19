@@ -69,7 +69,7 @@ type admission struct {
 // urgent command is never cut short by another urgent one, so an urgent fade
 // could not be cancelled by pause.
 func isUrgent(c music.Command) bool {
-	return (c.Urgent && c.Name != "fade_out") || c.Name == "pause" || c.Name == "clear"
+	return (c.Urgent && c.Name != "fade_out" && c.Name != "crossfade") || c.Name == "pause" || c.Name == "clear"
 }
 
 // sameRepeat reports whether b asks for exactly what a did, and asking twice is

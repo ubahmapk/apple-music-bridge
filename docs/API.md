@@ -21,7 +21,8 @@ the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
 groupings), `repeat` (`mode`: off, one or all), `play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
 that song and then stop, instead of carrying on through the library), `update`
 (no arguments; see "Updating from Companion"), `queue_clear` (no arguments; see
-"The command queue") and `fade_out` (`seconds`, 1 to 30; see "Fade out").
+"The command queue"), `fade_out` (`seconds`, 1 to 30; see "Fade out") and
+`crossfade` (`seconds`, and optionally `track` or `playlist`; see "Crossfade").
 
 `next` moves to the next song and plays it, also when Music was paused. Its `ok`
 means a different song is loaded and playing. If no song is loaded after the
@@ -48,9 +49,9 @@ remembered (for example after the bridge restarted while muted). The state's
 ## Features
 
 `GET /v1/info` lists optional abilities in `features`: `play_track_once`,
-`clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue` and `fade`. Check there first. A bridge without `play_track_once`
+`clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue`, `fade` and `crossfade`. Check there first. A bridge without `play_track_once`
 ignores the option and plays on; a bridge without `clear` `mute`, `shuffle`,
-`repeat`, `remote_update` or `fade` refuses those commands.
+`repeat`, `remote_update`, `fade` or `crossfade` refuses those commands.
 
 ## Results and errors
 
@@ -129,6 +130,40 @@ seconds later; a client should allow `seconds` + 30 s. It is refused
   its song information, may stand still for up to 30 seconds.
 - While a fade runs, other commands wait behind it, and a bridge update waits
   until it ends.
+
+## Crossfade
+
+`crossfade` with `seconds` (1 to 30, the time from the start of the fade down to
+the end of the fade up) moves to the next song, or to `track` (a song id) or
+`playlist` (a playlist id), one at most. The volume goes down over half the
+time, the song is switched while the volume is 0, and the volume goes up over
+the other half to the level read at the start. Music plays one song at a time,
+so the two songs never overlap. It is refused `not_playing` unless Music is
+playing, and `not_found` for a target that does not exist, before anything is
+lowered. At volume 0 it only switches.
+
+- The answer comes when it is done, up to `seconds` + 25 s later; a client
+  should allow `seconds` + 35 s. A slow playlist start adds to the time, and
+  the switch happens in silence for up to 8 s.
+- It is never urgent: the `urgent` option is ignored on it, so `pause` and
+  `clear` can always cancel it. They run first, and the volume goes back
+  silently afterwards, as for `fade_out`.
+- The bridge never raises the volume of a song that is playing, except for the
+  last ramp after a confirmed switch. If the switch fails while the old song is
+  still playing, that song stays silent at volume 0 and the answer is the error.
+  The level it had is kept as the level `unmute` returns to, so one Unmute
+  brings the sound back while the volume is still 0 (at an audible volume
+  `unmute` leaves it alone). The same holds after a cancelled fade, whenever the
+  volume owed is dropped because a song is playing.
+- If the song ends while the volume comes down, nothing is started: the volume
+  settles and the answer is `not_playing`. If the next song has already begun
+  by itself, it is not skipped a second time.
+- Polling and library reads stand down while it runs, so the song information
+  stays on the old song until it ends (up to `seconds` + 25 s). While it runs,
+  other commands wait behind it, and an update is refused `busy`.
+- If the bridge stops mid-way, the next start puts the volume back only under
+  the conditions in "Fade out". A crash can leave a song playing silently at 0
+  or part way up; `unmute` returns the level.
 
 ## Updating from Companion
 

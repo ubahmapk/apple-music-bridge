@@ -27,6 +27,12 @@ for example:
   the command now running. Pause and Clear always do this, and also empty the
   queue.
 - A new `queue_clear` command drops everything waiting.
+- A new `crossfade` command (1 to 30 seconds) goes to the next song, a chosen
+  song or a playlist: the volume goes down, the song is switched while it is 0,
+  and the volume comes back up to the level it had. Pause and Clear cancel it.
+  A target that does not exist is refused before anything is lowered. If a
+  switch fails while the old song plays, that song stays silent at volume 0 and
+  one Unmute brings the sound back.
 - A new `fade_out` command (1 to 30 seconds) fades the volume to 0 in a
   straight line, stops and unloads the song, and puts the volume back. Pause
   and Clear cancel it. The bridge never raises the volume of a song that is
@@ -37,12 +43,21 @@ for example:
 
 ### Changed
 
+- Unmute after a cancelled fade that left a song playing now returns to the
+  level from before the fade, instead of 30.
 - A command sent while another is running no longer answers `busy`; it answers
   `queued`. Update the Companion module together with the bridge, since an
   older module shows `queued` as a failure.
 - An update is now refused while commands are waiting, as well as while one is
   running. Switching off remote control or restarting for an update drops the
   waiting commands.
+
+### Fixed
+
+- Music sometimes ignored a volume change that came right after another, so a
+  fade could end a few points short of its level. The bridge now reads the
+  volume back and sets it again if it did not take. This also covers the plain
+  `volume` command.
 
 ## [0.3.1] - 2026-12-13
 

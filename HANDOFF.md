@@ -25,8 +25,8 @@ changes:
 | `ubahmapk/apple-music-bridge` (this one) | the program on each Mac |
 | `ubahmapk/companion-module-apple-music` | the Companion module that talks to it |
 
-Both are MIT licensed. The bridge and the module are both at 0.3.1
-(2026-12-13).
+Both are MIT licensed. The bridge and the module are both at 0.4.0
+(2026-12-18).
 
 ## Decisions, and why
 
@@ -78,8 +78,7 @@ Both are MIT licensed. The bridge and the module are both at 0.3.1
 ## Contract with the module
 
 - The module's actions and feedbacks depend on `/v1/info` `features`
-  (`play_track_once`, `clear`, `mute`, `shuffle`, `repeat`, `remote_update`,
-  `tracks`). Add a feature name only together with the
+  (`play_track_once`, `clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue`, `fade`, `crossfade`, `tracks`). Add a feature name only together with the
   module change that uses it. Older bridges must keep working.
 - The module shows its own status and button texts for the error codes
   (`not_confirmed`, `not_found`, `not_running`, `permission_denied`, `timeout`,
@@ -89,8 +88,9 @@ Both are MIT licensed. The bridge and the module are both at 0.3.1
   a refused address). Adding or
   renaming a code means updating the module's text and its `HELP.md` too.
 - A remote update is refused while a command is running, and commands are held
-  while it swaps and restarts. Anything added later that acts on its own, such as
-  a fade (#25) or a queue (#23), must count as a running command.
+  while it swaps and restarts. Fades, crossfades and waiting commands count as
+  running (the update is refused `busy`); anything added later that acts on its
+  own must too.
 - Companion 5.0.2 accepts only module base 2.0 to 2.1. The module pins
   `@companion-module/base` at 2.1.3 for that reason.
 
@@ -136,6 +136,16 @@ overstate it.
   built into the bridge with an independent program, and a wrong version, the
   0.2.0 signature and a wrong key were each rejected.
 
+- **Queue, fade out, crossfade and the song list, 2026-12-18.** Against
+  the real Music app on the owner's Mac (playing "Favorite Songs" and the
+  Christmas playlist): fades and crossfades to the next song, a song and a
+  playlist, cuts by pause, clear, play and mute during both halves, a SIGKILL
+  mid-fade with the restore on restart, and the read-back retry for volume sets
+  Music drops. `GET /v1/tracks` read the owner's 8,180 songs in about 0.3 s
+  (about 1 MB). In Companion 5.1.4 in Docker with module 0.4.0 code: the
+  Crossfade and Fade out buttons, a second press and Next ignored while one
+  runs, Pause cancelling a fade, and the searchable song list.
+
 ## Not verified
 
 Say so in your own reports if you still have not checked these.
@@ -155,6 +165,9 @@ Say so in your own reports if you still have not checked these.
   request touched `internal/tray`.
 - **Some preset buttons.** The playlist buttons other than "Favorite Songs" and
   the red under-10-seconds countdown have not been pressed or seen on a real Mac.
+- **How the fades sound.** The ramps run about 10 steps a second; nobody has
+  listened to judge them. The 60-second queue expiry and SIGTERM mid-fade have
+  only been run in tests.
 - **Start at login file modes.** The launch agent file is written at 0o755/0o644
   with a `nolint:gosec` and a reason. Whether launchd accepts tighter modes was
   not tested, so they were left alone.

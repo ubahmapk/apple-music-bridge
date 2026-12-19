@@ -8,7 +8,8 @@
     "repeat",
     "remote_update",
     "queue",
-    "fade"
+    "fade",
+    "crossfade"
   ],
   "ok": true,
   "version": "example"

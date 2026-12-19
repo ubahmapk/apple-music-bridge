@@ -283,6 +283,20 @@ func scriptArgs(c Command) ([]string, error) {
 		return number("level", 0, 100)
 	case "fade_out":
 		return number("seconds", 1, 30)
+	case "crossfade":
+		if _, err := number("seconds", 1, 30); err != nil {
+			return nil, err
+		}
+		kind, id, err := crossfadeTarget(c)
+		if err != nil {
+			return nil, err
+		}
+		seconds, _ := c.Args["seconds"].(float64)
+		args := []string{c.Name, strconv.FormatFloat(seconds, 'f', -1, 64)}
+		if kind != "" {
+			args = append(args, kind, id)
+		}
+		return args, nil
 	case "seek":
 		return number("seconds", 0, 86400)
 	case "play_playlist", "play_track":
@@ -302,6 +316,26 @@ func scriptArgs(c Command) ([]string, error) {
 		return []string{c.Name, id}, nil
 	}
 	return nil, &Error{"bad_command", "unknown command"}
+}
+
+// crossfadeTarget reads the optional target of a crossfade: "track" or
+// "playlist" and its id, or "" for the next song.
+func crossfadeTarget(c Command) (kind, id string, err error) {
+	for _, k := range []string{"track", "playlist"} {
+		v, present := c.Args[k]
+		if !present {
+			continue
+		}
+		s, _ := v.(string)
+		if len(s) != 16 || strings.Trim(s, "0123456789ABCDEF") != "" {
+			return "", "", &Error{"bad_args", k + " must be a 16-character persistent ID"}
+		}
+		if kind != "" {
+			return "", "", &Error{"bad_args", "give a track or a playlist, not both"}
+		}
+		kind, id = k, s
+	}
+	return kind, id, nil
 }
 
 func trackID(s *State) string {
@@ -461,8 +495,11 @@ func (m *Music) Do(ctx context.Context, c Command) (st *State, err error) {
 	}()
 
 	before, berr := m.status(ctx)
-	if c.Name == "fade_out" {
+	switch c.Name {
+	case "fade_out":
 		return m.fade(ctx, c, args, before, berr)
+	case "crossfade":
+		return m.crossfade(ctx, c, before, berr)
 	}
 	// With nothing loaded there is nothing to skip from. Music would load a
 	// song anyway, paused, and the next skip would then start it.

@@ -117,6 +117,10 @@ type Music struct {
 	commands      int // commands waiting or running
 	cancelLibrary context.CancelCauseFunc
 	unmuteTo      int // the volume before the last mute
+
+	fadeFile string    // where the volume owed after a fade is saved; empty keeps it in memory only
+	owed     int       // the volume to put back after a fade that did not finish; 0 if none
+	owedAt   time.Time // when the fade that set owed began
 }
 
 // New uses the given osascript binary.
@@ -277,6 +281,8 @@ func scriptArgs(c Command) ([]string, error) {
 		return choice("off", "one", "all")
 	case "volume":
 		return number("level", 0, 100)
+	case "fade_out":
+		return number("seconds", 1, 30)
 	case "seek":
 		return number("seconds", 0, 86400)
 	case "play_playlist", "play_track":
@@ -373,11 +379,18 @@ func (m *Music) muteArgs(c Command, before *State, args []string) []string {
 	defer m.mu.Unlock()
 	switch c.Name {
 	case "mute":
-		if before != nil && before.Volume > 0 {
+		// After a fade that did not finish, "before" is the middle of the fade;
+		// the level to come back to is the one from before it.
+		if m.owed > 0 {
+			m.unmuteTo = m.owed
+		} else if before != nil && before.Volume > 0 {
 			m.unmuteTo = before.Volume
 		}
 		return []string{"volume", "0"}
 	case "unmute":
+		if m.owed > 0 {
+			return []string{"volume", strconv.Itoa(m.owed)} // the operator asked for sound
+		}
 		if before != nil && before.Volume > 0 {
 			return []string{"volume", strconv.Itoa(before.Volume)} // already audible
 		}
@@ -437,8 +450,20 @@ func (m *Music) Do(ctx context.Context, c Command) (st *State, err error) {
 		return nil, err
 	}
 	defer m.release()
+	defer func() {
+		// A fade that did not finish leaves a volume owed. Settle it unless this
+		// command was itself cancelled; whatever cancelled it will settle.
+		if ctx.Err() == nil && m.settle(ctx) {
+			if now, serr := m.status(ctx); serr == nil {
+				st = now
+			}
+		}
+	}()
 
-	before, _ := m.status(ctx)
+	before, berr := m.status(ctx)
+	if c.Name == "fade_out" {
+		return m.fade(ctx, c, args, before, berr)
+	}
 	// With nothing loaded there is nothing to skip from. Music would load a
 	// song anyway, paused, and the next skip would then start it.
 	if (c.Name == "next" || c.Name == "previous") && before != nil && before.State != "playing" && before.Track == nil {
@@ -451,6 +476,9 @@ func (m *Music) Do(ctx context.Context, c Command) (st *State, err error) {
 	}
 	if _, err := m.run(ctx, timeout, args...); err != nil {
 		return before, err
+	}
+	if c.Name == "volume" || c.Name == "mute" || c.Name == "unmute" {
+		m.clearOwed() // the operator chose a level; the one owed no longer applies
 	}
 	deadline := time.Now().Add(confirmWindow(c, before))
 	played := false

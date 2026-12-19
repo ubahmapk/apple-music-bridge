@@ -35,6 +35,23 @@ function run(argv) {
     case "pause": M.pause(); return done(null);
     case "clear": M.stop(); return done(null); // stops playback and unloads the track
     case "toggle": M.playpause(); return done(null);
+    case "fade_out": {
+      // Steps the volume down in a straight line, then stops like "clear". It
+      // never puts the volume back: the bridge owns that. Steps are timed from
+      // the start, so slow Apple events do not stretch the fade.
+      const seconds = Number(argv[1]);
+      const from = M.soundVolume();
+      const steps = Math.max(1, Math.min(Math.round(seconds * 10), from));
+      const t0 = Date.now();
+      for (let i = 1; i <= steps; i++) {
+        const wait = t0 + (i * seconds * 1000) / steps - Date.now();
+        if (wait > 0) delay(wait / 1000);
+        M.soundVolume = Math.round((from * (steps - i)) / steps);
+      }
+      M.soundVolume = 0;
+      M.stop();
+      return done(null);
+    }
     case "next": M.nextTrack(); return done(null);
     case "previous":
       // Further into a song, previousTrack only restarts it. Rewind first, so

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -82,6 +83,7 @@ func StartWith(ctx context.Context, path, version string, mus *music.Music) (*Br
 	if err != nil {
 		return nil, err
 	}
+	mus.SetFadeFile(filepath.Join(filepath.Dir(path), "fade-volume"))
 	s := server.New(server.Options{Music: mus, Store: store, Listen: live.addr, Version: version})
 	b := &Bridge{Store: store, Server: s, Path: path, Done: make(chan error, 1), handler: s.Handler(), listen: listen, problem: problem}
 	b.mu.Lock()
@@ -102,6 +104,7 @@ func StartWith(ctx context.Context, path, version string, mus *music.Music) (*Br
 	}
 	store.OnChange(b.reconcile)
 	go s.Poll(ctx)
+	go mus.RestoreOnStart(ctx)
 	go b.retry(ctx, every)
 	go func() {
 		<-ctx.Done()
@@ -110,7 +113,7 @@ func StartWith(ctx context.Context, path, version string, mus *music.Music) (*Br
 		cur := b.cur
 		b.mu.Unlock()
 		_ = cur.srv.Close()
-		s.Close()
+		s.Close() //nolint:contextcheck // shutdown settles the volume on its own context: ctx has ended
 	}()
 	if problem != "" {
 		slog.Error("listening on this Mac only", "saved", saved, "reason", problem)

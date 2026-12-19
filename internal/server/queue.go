@@ -25,7 +25,7 @@ var waitExpiry = 60 * time.Second
 var repeatable = map[string]bool{
 	"open": true, "play": true, "pause": true, "clear": true, "mute": true, "unmute": true,
 	"volume": true, "play_playlist": true, "play_track": true,
-	"shuffle": true, "shuffle_mode": true, "repeat": true,
+	"shuffle": true, "shuffle_mode": true, "repeat": true, "fade_out": true,
 }
 
 type outcome struct {
@@ -65,8 +65,11 @@ type admission struct {
 	position int // place among the waiting commands, urgent first; 0 if it runs at once
 }
 
+// isUrgent: pause and clear always are. fade_out never is, even if asked: an
+// urgent command is never cut short by another urgent one, so an urgent fade
+// could not be cancelled by pause.
 func isUrgent(c music.Command) bool {
-	return c.Urgent || c.Name == "pause" || c.Name == "clear"
+	return (c.Urgent && c.Name != "fade_out") || c.Name == "pause" || c.Name == "clear"
 }
 
 // sameRepeat reports whether b asks for exactly what a did, and asking twice is
@@ -205,6 +208,7 @@ func (s *Server) drain(ctx context.Context, cancel context.CancelCauseFunc, e *e
 	defer s.q.wg.Done()
 	for {
 		if e == nil {
+			s.music.Settle(context.Background()) // a fade that was cut short may owe the volume
 			s.announceQueue()
 			s.wakePoll()
 			return
@@ -323,4 +327,5 @@ func (s *Server) Close() {
 	q.mu.Unlock()
 	s.dropWaiting(&music.Error{Code: "canceled", Message: "the bridge is shutting down"})
 	q.wg.Wait()
+	s.music.Settle(context.Background())
 }

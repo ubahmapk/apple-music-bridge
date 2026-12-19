@@ -43,6 +43,13 @@ volume)
   sleep "$(cat $d/sleep.$5 2>/dev/null || echo 0)"
   echo "$5" >$d/vol
   echo '{"ok":true,"data":{}}' ;;
+fade_out)
+  echo "fade_out $5" >>$d/log
+  echo 20 >$d/vol
+  sleep "$(cat $d/fadesleep 2>/dev/null || echo 0)"
+  echo 0 >$d/vol; echo stopped >$d/st
+  echo '{"ok":true,"data":{}}' ;;
+pause) echo pause >>$d/log; echo paused >$d/st; echo '{"ok":true,"data":{}}' ;;
 *) echo "$4" >>$d/log; echo '{"ok":true,"data":{}}' ;;
 esac
 `

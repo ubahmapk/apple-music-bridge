@@ -132,6 +132,8 @@ func TestExampleMessages(t *testing.T) {
 	reply("search", "GET", "/v1/search?q=example", "", nil)
 	checkExample(t, "command-request", []byte(`{"id":"4","name":"play_playlist","args":{"id":"00000000000000B1"}}`))
 	reply("command-ok", "POST", "/v1/command", `{"id":"1","name":"pause"}`, nil)
+	checkExample(t, "command-request-fade-out", []byte(`{"id":"7","name":"fade_out","args":{"seconds":5}}`))
+	reply("command-not-playing", "POST", "/v1/command", `{"id":"7","name":"fade_out","args":{"seconds":5}}`, nil)
 	checkExample(t, "command-request-urgent", []byte(`{"id":"5","name":"mute","urgent":true}`))
 	reply("command-failed", "POST", "/v1/command", `{"id":"2","name":"play_track","args":{"id":"00000000000000FF"}}`, nil)
 	reply("refused-address", "GET", "/v1/info", "", func(q *req) { q.remote = "192.0.2.50:1234" })

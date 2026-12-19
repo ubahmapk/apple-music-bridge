@@ -20,8 +20,8 @@ the track), `volume` (`level` 0-100), `mute` and `unmute`, `seek` (`seconds`),
 `shuffle` (`on`: true or false), `shuffle_mode` (`mode`: songs, albums or
 groupings), `repeat` (`mode`: off, one or all), `play_playlist` (`id`), `play_track` (`id`, and optionally `once`: true to play
 that song and then stop, instead of carrying on through the library), `update`
-(no arguments; see "Updating from Companion") and `queue_clear` (no arguments; see
-"The command queue").
+(no arguments; see "Updating from Companion"), `queue_clear` (no arguments; see
+"The command queue") and `fade_out` (`seconds`, 1 to 30; see "Fade out").
 
 `next` moves to the next song and plays it, also when Music was paused. Its `ok`
 means a different song is loaded and playing. If no song is loaded after the
@@ -48,16 +48,16 @@ remembered (for example after the bridge restarted while muted). The state's
 ## Features
 
 `GET /v1/info` lists optional abilities in `features`: `play_track_once`,
-`clear`, `mute`, `shuffle`, `repeat`, `remote_update` and `queue`. Check there first. A bridge without `play_track_once`
+`clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue` and `fade`. Check there first. A bridge without `play_track_once`
 ignores the option and plays on; a bridge without `clear` `mute`, `shuffle`,
-`repeat` or `remote_update` refuses those commands.
+`repeat`, `remote_update` or `fade` refuses those commands.
 
 ## Results and errors
 
 A command answers `ok` only after the bridge has re-read Music and seen the
 result. Otherwise `error_code` says why: `not_confirmed`, `not_found`,
 `not_running`, `permission_denied`, `timeout`, `busy`, `canceled`,
-`control_disabled`, `bad_args`, `bad_command`, `script_error`, and, from the
+`control_disabled`, `not_playing`, `bad_args`, `bad_command`, `script_error`, and, from the
 queue, `queued`, `queue_full`, `duplicate` and `expired`.
 
 ## The command queue
@@ -102,8 +102,33 @@ urgent command does not otherwise empty the queue.
 - One queue serves the whole bridge. The design assumes one Companion
   controller per Mac; a second would interleave its commands into the same
   queue.
-- Until the fades arrive (#25, #26), urgent has no fade to cancel; it only
-  cancels the running command.
+- A fade is a command like any other: `pause` and `clear` cancel it (see
+  "Fade out").
+
+## Fade out
+
+`fade_out` with `seconds` (1 to 30) lowers the volume in a straight line to 0,
+stops the player (this unloads the song, like `clear`), and puts the volume back
+to where it was. The answer comes when all of that is done, up to about 35
+seconds later; a client should allow `seconds` + 30 s. It is refused
+`not_playing` unless Music is playing.
+
+- It is never urgent: the `urgent` option is ignored on it, so that `pause` and
+  `clear` can always cancel it. They run first. The song is paused and the
+  volume then goes back, silently.
+- The bridge never raises the volume of a song that is playing by itself. If a
+  fade is cancelled or fails and a song is still playing afterwards (for
+  example after `play`), the volume is left where it is. Set the volume to fix
+  it. `mute` and `unmute` after a cancelled fade use the level from before the
+  fade.
+- The level to put back is saved in a file, `fade-volume`, next to the settings.
+  If the bridge stops mid-fade, the next start puts the level back only when
+  the file is under 10 minutes old, nothing is playing and the volume is below
+  it.
+- Polling and library reads stand down while a fade runs, so the state, with
+  its song information, may stand still for up to 30 seconds.
+- While a fade runs, other commands wait behind it, and a bridge update waits
+  until it ends.
 
 ## Updating from Companion
 

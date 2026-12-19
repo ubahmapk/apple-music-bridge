@@ -27,6 +27,13 @@ for example:
   the command now running. Pause and Clear always do this, and also empty the
   queue.
 - A new `queue_clear` command drops everything waiting.
+- A new `fade_out` command (1 to 30 seconds) fades the volume to 0 in a
+  straight line, stops and unloads the song, and puts the volume back. Pause
+  and Clear cancel it. The bridge never raises the volume of a song that is
+  playing by itself, whatever goes wrong. The level to put back is saved to a
+  `fade-volume` file next to the settings, and the bridge restores it at the
+  next start if it stopped mid-fade (only if the file is under 10 minutes old
+  and nothing is playing).
 
 ### Changed
 

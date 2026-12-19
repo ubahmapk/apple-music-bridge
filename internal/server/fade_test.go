@@ -27,6 +27,20 @@ func (l *lab) vol() string {
 	return strings.TrimSpace(string(b))
 }
 
+// waitVol waits for the fake script to write its half-faded level: it logs the
+// command first and writes the level a moment later, and a shutdown between the
+// two would leave the old level.
+func (l *lab) waitVol(t *testing.T, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for l.vol() != want {
+		if time.Now().After(deadline) {
+			t.Fatalf("volume %s, want %s", l.vol(), want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestFadeOutIsNeverUrgent(t *testing.T) {
 	c := music.Command{Name: "fade_out", Urgent: true}
 	if isUrgent(c) {
@@ -98,6 +112,7 @@ func TestShutdownMidFadeNeverRaisesAPlayingSong(t *testing.T) {
 	l.set(t, "fadesleep", "30")
 	fade := l.askAsync(fadeBody(9, ""))
 	l.waitLog(t, 1)
+	l.waitVol(t, "20")
 	l.Close()
 	if res := <-fade; res.OK {
 		t.Fatalf("%+v", res)

@@ -9,7 +9,8 @@
     "remote_update",
     "queue",
     "fade",
-    "crossfade"
+    "crossfade",
+    "tracks"
   ],
   "ok": true,
   "version": "example"

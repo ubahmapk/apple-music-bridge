@@ -78,7 +78,8 @@ Both are MIT licensed. The bridge and the module are both at 0.3.1
 ## Contract with the module
 
 - The module's actions and feedbacks depend on `/v1/info` `features`
-  (`play_track_once`, `clear`, `mute`, `shuffle`, `repeat`, `remote_update`). Add a feature name only together with the
+  (`play_track_once`, `clear`, `mute`, `shuffle`, `repeat`, `remote_update`,
+  `tracks`). Add a feature name only together with the
   module change that uses it. Older bridges must keep working.
 - The module shows its own status and button texts for the error codes
   (`not_confirmed`, `not_found`, `not_running`, `permission_denied`, `timeout`,
@@ -127,6 +128,10 @@ overstate it.
   repeat, the default and "Favorite Songs" playlist buttons, and **Update
   bridge** (which answered that it was up to date). From Docker the bridge needs
   `hosts = ['host.docker.internal']` in its settings.
+- **An update asked for by Companion, 2026-12-13.** Twice on the owner's Mac,
+  from 0.3.0 to 0.3.1, pressing **Update bridge** in Companion 5.1.4: the swap,
+  the restart and `update finished` were logged, no rollback ran, and Music
+  could still be controlled.
 - **The signed release.** The 0.2.1 zip's signature was checked against the key
   built into the bridge with an independent program, and a wrong version, the
   0.2.0 signature and a wrong key were each rejected.
@@ -135,8 +140,6 @@ overstate it.
 
 Say so in your own reports if you still have not checked these.
 
-- **An update asked for by Companion, on a real Mac.** Covered by tests only. It
-  needs a Mac already running a release with the feature, and a newer release.
 - **A first install on a Mac that has never run the bridge.** The owner's Mac had
   run earlier builds, so the macOS Music permission prompt did not appear, and
   that prompt (README step 5) has not been seen with the release build. The same

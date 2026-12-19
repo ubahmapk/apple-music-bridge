@@ -29,6 +29,7 @@ cat >/dev/null
 state='{"state":"paused","volume":40,"position":12.5,"track":{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album","duration":201.5},"playlist":{"id":"00000000000000B1","name":"Example Playlist"},"shuffle":false,"shuffle_mode":"songs","repeat":"off"}'
 case "$4" in
 playlists) echo '{"ok":true,"data":[{"id":"00000000000000B1","name":"Example Playlist"},{"id":"00000000000000B2","name":"Another Playlist"}]}' ;;
+tracks) echo '{"ok":true,"data":[{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album"},{"id":"00000000000000A2","name":"Another Song","artist":"Example Artist","album":"Example Album"}]}' ;;
 search) echo '{"ok":true,"data":[{"id":"00000000000000A1","name":"Example Song","artist":"Example Artist","album":"Example Album"}]}' ;;
 play_track) echo '{"ok":false,"error_code":"not_found","message":"no track with that id"}' ;;
 *) echo "{\"ok\":true,\"data\":$state}" ;;
@@ -129,6 +130,7 @@ func TestExampleMessages(t *testing.T) {
 	reply("command-update", "POST", "/v1/command", `{"id":"4","name":"update"}`, nil)
 	reply("info", "GET", "/v1/info", "", nil)
 	reply("playlists", "GET", "/v1/playlists", "", nil)
+	reply("tracks", "GET", "/v1/tracks", "", nil)
 	reply("search", "GET", "/v1/search?q=example", "", nil)
 	checkExample(t, "command-request", []byte(`{"id":"4","name":"play_playlist","args":{"id":"00000000000000B1"}}`))
 	reply("command-ok", "POST", "/v1/command", `{"id":"1","name":"pause"}`, nil)

@@ -108,6 +108,15 @@ function run(argv) {
       const names = M.userPlaylists.name();
       return done(ids.map((id, i) => ({ id: id, name: names[i] })));
     }
+    case "tracks": {
+      // One read per column: asking song by song is far too slow for a library.
+      const all = M.libraryPlaylists[0].tracks;
+      const ids = all.persistentID();
+      const names = all.name();
+      const artists = all.artist();
+      const albums = all.album();
+      return done(ids.map((id, i) => ({ id: id, name: names[i], artist: artists[i], album: albums[i] })));
+    }
     case "search": {
       const hits = M.libraryPlaylists[0].search({ for: argv[1] }) || [];
       return done(hits.slice(0, 25).map((t) => ({ id: t.persistentID(), name: t.name(), artist: t.artist(), album: t.album() })));

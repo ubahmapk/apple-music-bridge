@@ -86,6 +86,7 @@ type Server struct {
 	refused   string
 	queueSeen int // the number waiting, as last sent to the streams
 	playlists json.RawMessage
+	tracks    json.RawMessage
 }
 
 // New builds a Server and follows changes to the settings.
@@ -402,20 +403,31 @@ type data struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// playlistList is cached: listing is slow, so it happens once and on request.
+// Lists of what is in the library are cached: each is read from Music once,
+// and again only when a client asks with refresh=true.
 func (s *Server) playlistList(w http.ResponseWriter, r *http.Request) {
+	s.cachedList(w, r, "playlists", &s.playlists)
+}
+
+func (s *Server) trackList(w http.ResponseWriter, r *http.Request) {
+	s.cachedList(w, r, "tracks", &s.tracks)
+}
+
+// cachedList answers with *cache, first filling it from the script's verb.
+// s.mu guards *cache.
+func (s *Server) cachedList(w http.ResponseWriter, r *http.Request, verb string, cache *json.RawMessage) {
 	s.mu.Lock()
-	cached := s.playlists
+	cached := *cache
 	s.mu.Unlock()
 	if cached == nil || r.URL.Query().Get("refresh") == "true" {
-		fresh, err := s.music.Library(r.Context(), "playlists")
+		fresh, err := s.music.Library(r.Context(), verb)
 		if err != nil {
 			writeJSON(w, http.StatusOK, result{Error: music.AsError(err)})
 			return
 		}
 		cached = fresh
 		s.mu.Lock()
-		s.playlists = fresh
+		*cache = fresh
 		s.mu.Unlock()
 	}
 	writeJSON(w, http.StatusOK, data{true, cached})
@@ -441,7 +453,7 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	// that would silently ignore a newer option.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": s.version, "api": 1,
-		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat", "remote_update", "queue", "fade", "crossfade"},
+		"features": []string{"play_track_once", "clear", "mute", "shuffle", "repeat", "remote_update", "queue", "fade", "crossfade", "tracks"},
 	})
 }
 
@@ -520,6 +532,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/command", s.command)
 	mux.HandleFunc("GET /v1/events", s.events)
 	mux.HandleFunc("GET /v1/playlists", s.playlistList)
+	mux.HandleFunc("GET /v1/tracks", s.trackList)
 	mux.HandleFunc("GET /v1/search", s.search)
 	mux.HandleFunc("GET /v1/info", s.info)
 	return s.guard(mux)

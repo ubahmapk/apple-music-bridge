@@ -10,6 +10,7 @@ refused.
 | `POST /v1/command` | `{"id": "...", "name": "...", "args": {}, "urgent": false}` with `Content-Type: application/json` |
 | `GET /v1/events` | Server-sent events: `health`, `state`, `update`, `queue`, `command_result`, `heartbeat` (every 2 s) |
 | `GET /v1/playlists` | Playlists and their ids; cached, `?refresh=true` to re-read |
+| `GET /v1/tracks` | Every song in the library (`id`, `name`, `artist`, `album`); cached, `?refresh=true` to re-read |
 | `GET /v1/search?q=` | Up to 25 tracks and their ids |
 | `GET /v1/info` | `{"api": 1, "version": "...", "features": [...], "ok": true}` |
 
@@ -49,9 +50,14 @@ remembered (for example after the bridge restarted while muted). The state's
 ## Features
 
 `GET /v1/info` lists optional abilities in `features`: `play_track_once`,
-`clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue`, `fade` and `crossfade`. Check there first. A bridge without `play_track_once`
+`clear`, `mute`, `shuffle`, `repeat`, `remote_update`, `queue`, `fade`, `crossfade` and `tracks`. Check there first. A bridge without `play_track_once`
 ignores the option and plays on; a bridge without `clear` `mute`, `shuffle`,
-`repeat`, `remote_update`, `fade` or `crossfade` refuses those commands.
+`repeat`, `remote_update`, `fade` or `crossfade` refuses those commands, and one without `tracks`
+has no `/v1/tracks`.
+
+A song `id` belongs to the library of one Mac. A client that talks to several
+Macs has to find a song on each by title and artist. A large library makes a
+large reply (about 1 MB for 8,000 songs), so read it once and keep it.
 
 ## Results and errors
 

@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "album": "Example Album",
+      "artist": "Example Artist",
+      "id": "00000000000000A1",
+      "name": "Example Song"
+    },
+    {
+      "album": "Example Album",
+      "artist": "Example Artist",
+      "id": "00000000000000A2",
+      "name": "Another Song"
+    }
+  ],
+  "ok": true
+}

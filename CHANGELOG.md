@@ -58,6 +58,8 @@ for example:
   fade could end a few points short of its level. The bridge now reads the
   volume back and sets it again if it did not take. This also covers the plain
   `volume` command.
+- Companion can list every song on the Mac, to pick one from a searchable list.
+  Each Mac has its own ids for its songs.
 
 ## [0.3.1] - 2026-12-13
 
